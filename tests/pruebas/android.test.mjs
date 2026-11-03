@@ -643,6 +643,37 @@ await test('U5', 'La reproducción respeta el zoom y la inclinación que hayas e
   return { detail: 'no se toca zoom ni inclinación al reproducir, y se pueden cambiar sin pausar (arrastrar sí pausa)' };
 });
 
+/* ---------------- V: edificios en 3D sobre el satélite ---------------- */
+
+await test('V1', 'Los edificios en 3D se levantan sobre el satélite con datos de OpenStreetMap', () => {
+  const web = fs.readFileSync(path.join(REPO, 'index.html'), 'utf8');
+  const capa = /\{ id: 'edificios', type: 'fill-extrusion', source: 'ofm', 'source-layer': 'building', minzoom: (\d+),[\s\S]{0,900}?fill-extrusion-height': \['coalesce', \['get', 'render_height'\], (\d+)\]/.exec(web);
+  assert(capa, 'falta la capa de edificios en 3D (fill-extrusion) sobre la fuente vectorial que ya se usa');
+  const minzoom = Number(capa[1]);
+  assert(minzoom >= 14, 'los edificios solo deberían verse de cerca, y el minzoom es ' + minzoom);
+  assert(/fill-extrusion-base': \['coalesce', \['get', 'render_min_height'\], 0\]/.test(web), 'la base de los edificios debería usar render_min_height');
+  assert(/filter: \['!=', \['get', 'hide_3d'\], true\]/.test(web), 'deberían excluirse los edificios marcados para no dibujar en 3D');
+  // Va sobre el satélite pero debajo de las pistas y de la ruta
+  const iEdif = web.indexOf("id: 'edificios'"), iSat = web.indexOf("id: 'sat', type: 'raster'"), iPistas = web.indexOf("id: 'osmTracks'");
+  assert(iEdif > iSat && iEdif < iPistas, 'la capa de edificios debería ir por encima del satélite y por debajo de las pistas');
+  // Interruptor en Ajustes, activo por defecto, y aplicado al cambiar de capa
+  assert(/id="ovEdif"/.test(web), 'falta el interruptor de edificios en 3D en Ajustes');
+  assert(/ovEdif: true/.test(web), 'los edificios en 3D deberían venir activados por defecto');
+  assert(/if \(map\.getLayer\('edificios'\)\) map\.setLayoutProperty\('edificios', 'visibility', prefs\.ovEdif \? 'visible' : 'none'\)/.test(web), 'la visibilidad de los edificios debería depender del ajuste');
+  assert(/\$\('ovEdif'\)\.addEventListener\('change'/.test(web), 'el interruptor debería guardar el ajuste');
+  return { detail: `fill-extrusion desde zoom ${minzoom} con altura render_height (datos OSM de las mismas teselas que ya se descargan), sobre el satélite y debajo de las pistas` };
+});
+
+await test('V2', 'Los edificios 3D no piden teselas nuevas ni una clave de API', () => {
+  const web = fs.readFileSync(path.join(REPO, 'index.html'), 'utf8');
+  // La capa usa la fuente 'ofm' que ya existe en el estilo (la misma de las pistas y los nombres)
+  assert(/id: 'ofm':? ?/.test(web) || /ofm: \{ type: 'vector'/.test(web), 'la fuente vectorial ofm debería existir en el estilo');
+  const bloque = web.slice(web.indexOf("id: 'edificios'") - 20, web.indexOf("id: 'edificios'") + 900);
+  assert(!/tiles: \[/.test(bloque), 'la capa de edificios no debería declarar teselas propias: usa la fuente que ya está');
+  assert(!/apikey|api_key|token=/.test(bloque), 'no debería necesitar clave de API');
+  return { detail: 'usa la fuente vectorial ya cargada (misma tesela que las pistas): sin descargas extra y sin clave' };
+});
+
 await test('Q5', 'Si hay versión nueva se avisa y se ofrece recargar (sin recargar sola)', async () => {
   const app2 = loadApp();
   const a2 = app2.api();
