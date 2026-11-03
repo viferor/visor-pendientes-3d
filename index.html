@@ -1435,7 +1435,7 @@ function precargarReproduccion(idx, dir) {
   PPLAY.ultimoD = d;
   const z = Math.min(17, Math.max(13, Math.round(map.getZoom())));
   const niveles = [[z, 1], [Math.min(17, z + 1), 0]];
-  const delante = 1200;   // metros que se preparan por delante de la cámara
+  const delante = 2000;   // metros que se preparan por delante de la cámara
   const nuevas = [];
   let j = idx, acum = 0;
   while (j >= 0 && j < S.pts.length) {
@@ -1782,16 +1782,9 @@ function startPlay() {
   // Precarga solo el tramo de delante, no la ruta entera (eso era lo que provocaba los cuadros negros)
   pararPrecargaReproduccion();
   precargarReproduccion(idxAtAxis(PLAY.x), PLAY.speed < 0 ? -1 : 1);
-  map.easeTo({ pitch: 65, zoom: zoomReproduccion(), duration: 800 });
-  setTimeout(() => { if (PLAY.on) { PLAY.last = performance.now(); requestAnimationFrame(playFrame); } }, 820);
-}
-// Zoom con el que se reproduce: cerca, pero no tanto como para pedir cientos de teselas por segundo.
-// A velocidades altas (más de 10×) se baja a 15, que es donde la reproducción se ve fluida; si vas
-// despacio se respeta más el zoom que tuvieras.
-function zoomReproduccion() {
-  const z = map.getZoom();
-  const tope = PLAY.speed > 10 ? 15 : 16.5;
-  return Math.min(tope, Math.max(z, 14.5));
+  // El zoom y la inclinación no se tocan: se reproduce a los que tenga el mapa (los que hayas elegido
+  // tú). Solo se mueve el centro y el rumbo, que es lo que hace que la cámara siga al recorrido.
+  setTimeout(() => { if (PLAY.on) { PLAY.last = performance.now(); requestAnimationFrame(playFrame); } }, 60);
 }
 function pausePlay(ended) {
   PLAY.on = false;
@@ -1959,7 +1952,9 @@ $('playProgress').addEventListener('input', e => {
   if (!PLAY.on) { const q = S.pts[i]; map.jumpTo({ center: [q.lon, q.lat], bearing: headingAt(i) }); }
 });
 // Si mueves el mapa o tocas el perfil durante la reproducción, se pausa
-for (const ev of ['dragstart', 'rotatestart', 'pitchstart', 'zoomstart'])
+// Al mover el mapa con el dedo se pausa la reproducción (para poder mirar alrededor). El zoom y la
+// inclinación NO la pausan: se pueden cambiar mientras se reproduce y la vista se mantiene así.
+for (const ev of ['dragstart', 'rotatestart'])
   map.on(ev, e => { if (PLAY.on && e.originalEvent) pausePlay(); });
 over.addEventListener('pointerdown', () => { if (PLAY.on) pausePlay(); }, true);
 

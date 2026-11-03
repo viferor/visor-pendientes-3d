@@ -496,7 +496,7 @@ export function loadApp({ fetchImpl, imageMode, AndroidGpx } = {}) {
   leerVersionPublicada, buscarActualizacion, mostrarVersion, huecosMapa, encuadrarRuta, infoEncuadre,
   speedFromSlider, fijarVelocidad, catastroLinea, limpiarCatastro, interpretarReferencia, muestrasCatastro,
   desplazarLinea, claveCatastro, CATR, CAT_COLORES, refreshDraw, pintarLineasCatastro, desvioCatastro, metrosPorPixel,
-  PPLAY, precargarReproduccion, pararPrecargaReproduccion, playFrame, startPlay, pausePlay, zoomReproduccion, teselasListas };
+  PPLAY, precargarReproduccion, pararPrecargaReproduccion, playFrame, startPlay, pausePlay, teselasListas };
 for (const n of ['WMSOV','MAP_NAMES','offlineBreakdown','offlineTileKind','OFFLINE_VT','OFM_MAXZOOM','TILE_CACHE_MAX','tileCacheSize','tileCacheKeys','stopPrefetch','repetirEncuadreSiToca','revisarEncuadrePendiente']) {
   try { globalThis.__api[n] = eval(n); } catch (e) { globalThis.__api[n] = undefined; }
 }

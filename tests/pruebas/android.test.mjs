@@ -625,21 +625,22 @@ await test('U4', 'Si las teselas no han llegado, la reproducción avanza más de
   return { detail: `avanza ${rapido.toFixed(2)} con el mapa cargado y ${lento.toFixed(2)} si aún no ha llegado (un ${Math.round(lento / rapido * 100)} %: se frena, no se detiene)` };
 });
 
-await test('U5', 'A velocidades altas se reproduce con menos zoom (menos teselas, más fluido)', () => {
+await test('U5', 'La reproducción respeta el zoom y la inclinación que hayas elegido', async () => {
   const app2 = loadApp();
   const a2 = app2.api();
-  app2.mapStub.getZoom = () => 17;
-  a2.PLAY.speed = 1;
-  const lenta = a2.zoomReproduccion();
-  a2.PLAY.speed = 60;
-  const rapida = a2.zoomReproduccion();
-  assert(rapida < lenta, `a 60× debería bajar el zoom: ${rapida} vs ${lenta}`);
-  assert(rapida <= 15, 'a velocidades altas el zoom de reproducción no debería pasar de 15: ' + rapida);
-  app2.mapStub.getZoom = () => 11;
-  a2.PLAY.speed = 1;
-  assert(a2.zoomReproduccion() >= 14.5, 'aunque estés lejos, se acerca lo suficiente para ver el recorrido');
-  app2.mapStub.getZoom = () => 13;
-  return { detail: `con el mapa a z17: ${lenta.toFixed(1)} a 1× y ${rapida.toFixed(1)} a 60×; nunca baja de 14,5` };
+  await a2.loadTrack('Vista', rutaSintetica(300), false);
+  app2.mapStub._easeTo = [];
+  a2.startPlay();
+  const cambios = (app2.mapStub._easeTo || []).filter(o => o && ('zoom' in o || 'pitch' in o));
+  eq(cambios.length, 0, 'al reproducir no debería cambiarse el zoom ni la inclinación: ' + JSON.stringify(cambios));
+  a2.pausePlay();
+  // Y el zoom y la inclinación no pausan la reproducción (se pueden ajustar mientras se reproduce)
+  const web = fs.readFileSync(path.join(REPO, 'index.html'), 'utf8');
+  const linea = /for \(const ev of \[([^\]]*)\]\)\s*\n?\s*map\.on\(ev, e => \{ if \(PLAY\.on && e\.originalEvent\) pausePlay\(\); \}\)/.exec(web);
+  assert(linea, 'no se encuentra la lista de gestos que pausan la reproducción');
+  assert(!/zoomstart/.test(linea[1]) && !/pitchstart/.test(linea[1]), 'el zoom y la inclinación no deberían pausar la reproducción: ' + linea[1]);
+  assert(/dragstart/.test(linea[1]), 'arrastrar el mapa sí debería pausarla');
+  return { detail: 'no se toca zoom ni inclinación al reproducir, y se pueden cambiar sin pausar (arrastrar sí pausa)' };
 });
 
 await test('Q5', 'Si hay versión nueva se avisa y se ofrece recargar (sin recargar sola)', async () => {
