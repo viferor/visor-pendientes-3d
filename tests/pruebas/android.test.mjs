@@ -561,6 +561,87 @@ await test('T-catastro-5', 'La separación de los trazos se mide en píxeles, as
   return { detail: `3,5 px de separación en todo el rango (${m11.toFixed(1)} m a z11 → ${m14.toFixed(1)} m a z14 → ${m17.toFixed(2)} m a z17): se pegan al acercar` };
 });
 
+/* ---------------- U: reproducción fluida (sin cuadros negros) ---------------- */
+
+await test('U1', 'El mapa tiene fondo: un hueco de tesela no se ve negro', () => {
+  const web = fs.readFileSync(path.join(REPO, 'index.html'), 'utf8');
+  const m = /id: 'fondo', type: 'background', paint: \{ 'background-color': '(#[0-9a-f]{6})' \}/.exec(web);
+  assert(m, 'falta la capa de fondo del mapa');
+  const color = m[1].toLowerCase();
+  assert(color !== '#000000', 'el fondo no debería ser negro puro');
+  const iFondo = web.indexOf("id: 'fondo'"), iSat = web.indexOf("id: 'sat', type: 'raster'");
+  assert(iFondo > 0 && iSat > iFondo, 'la capa de fondo debería ir debajo del satélite');
+  return { detail: `capa de fondo ${color} por debajo del satélite (antes el hueco mostraba el negro de la página)` };
+});
+
+await test('U2', 'Al reproducir se precarga solo el tramo de delante, no la ruta entera', async () => {
+  const app2 = loadApp();
+  const a2 = app2.api();
+  await a2.loadTrack('Larga', rutaSintetica(900), false);
+  a2.pararPrecargaReproduccion();
+  a2.PREF.queue = [];
+  a2.startPlay();
+  const enCola = a2.PPLAY.queue.length;
+  assert(enCola > 0, 'debería preparar las teselas del tramo próximo');
+  assert(enCola <= 160, 'la cola de precarga debería estar acotada (no la ruta entera): ' + enCola);
+  eq(a2.PREF.queue.length, 0, 'no debería lanzarse la precarga de la ruta completa');
+  a2.pausePlay();
+  eq(a2.PPLAY.queue.length, 0, 'al pausar debería vaciarse la cola de precarga');
+  return { detail: `al reproducir se preparan ${enCola} teselas del tramo próximo (antes se encolaban miles de toda la ruta)` };
+});
+
+await test('U3', 'La precarga de reproducción va montada en la cámara', async () => {
+  const app2 = loadApp();
+  const a2 = app2.api();
+  await a2.loadTrack('Larga', rutaSintetica(600), false);
+  a2.pararPrecargaReproduccion();
+  const pts = a2.S.pts;
+  const i0 = Math.floor(pts.length * 0.3), i1 = Math.floor(pts.length * 0.7);
+  a2.precargarReproduccion(i0, 1);
+  const vistos0 = new Set(a2.PPLAY.seen);
+  a2.PPLAY.queue = [];
+  a2.precargarReproduccion(i1, 1);
+  const nuevos = [...a2.PPLAY.seen].filter(u => !vistos0.has(u));
+  assert(nuevos.length > 0, 'al avanzar por la ruta debería preparar teselas nuevas de la zona siguiente');
+  return { detail: `al avanzar al 70 % de la ruta prepara ${nuevos.length} teselas nuevas de esa zona` };
+});
+
+await test('U4', 'Si las teselas no han llegado, la reproducción avanza más despacio', async () => {
+  const app2 = loadApp();
+  const a2 = app2.api();
+  await a2.loadTrack('Repro', rutaSintetica(300), false);
+  const avanceCon = listo => {
+    a2.PLAY.on = true; a2.PLAY.speed = 1; a2.PLAY.x = 0; a2.PLAY.last = -500;
+    a2.PLAY.frenado = 0;
+    app2.mapStub.isSourceLoaded = () => listo;
+    a2.playFrame(0);
+    const x = a2.PLAY.x;
+    a2.PLAY.on = false;
+    return x;
+  };
+  const rapido = avanceCon(true), lento = avanceCon(false);
+  assert(rapido > 0 && lento > 0, 'en ambos casos debe avanzar (nunca se detiene)');
+  assert(lento <= rapido * 0.75, `con teselas pendientes debería avanzar bastante menos: ${lento.toFixed(2)} vs ${rapido.toFixed(2)}`);
+  return { detail: `avanza ${rapido.toFixed(2)} con el mapa cargado y ${lento.toFixed(2)} si aún no ha llegado (un ${Math.round(lento / rapido * 100)} %: se frena, no se detiene)` };
+});
+
+await test('U5', 'A velocidades altas se reproduce con menos zoom (menos teselas, más fluido)', () => {
+  const app2 = loadApp();
+  const a2 = app2.api();
+  app2.mapStub.getZoom = () => 17;
+  a2.PLAY.speed = 1;
+  const lenta = a2.zoomReproduccion();
+  a2.PLAY.speed = 60;
+  const rapida = a2.zoomReproduccion();
+  assert(rapida < lenta, `a 60× debería bajar el zoom: ${rapida} vs ${lenta}`);
+  assert(rapida <= 15, 'a velocidades altas el zoom de reproducción no debería pasar de 15: ' + rapida);
+  app2.mapStub.getZoom = () => 11;
+  a2.PLAY.speed = 1;
+  assert(a2.zoomReproduccion() >= 14.5, 'aunque estés lejos, se acerca lo suficiente para ver el recorrido');
+  app2.mapStub.getZoom = () => 13;
+  return { detail: `con el mapa a z17: ${lenta.toFixed(1)} a 1× y ${rapida.toFixed(1)} a 60×; nunca baja de 14,5` };
+});
+
 await test('Q5', 'Si hay versión nueva se avisa y se ofrece recargar (sin recargar sola)', async () => {
   const app2 = loadApp();
   const a2 = app2.api();

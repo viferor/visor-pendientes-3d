@@ -565,6 +565,10 @@ const map = new maplibregl.Map({
       }
     },
     layers: [
+      // Fondo del mapa. Sin esta capa, cuando falta una tesela se ve el fondo de la página (#0d1210),
+      // que es negro puro: al reproducir a toda velocidad se veían cuadros negros. Con un tono de
+      // terreno apagado, un hueco pasa por neblina en vez de por un agujero.
+      { id: 'fondo', type: 'background', paint: { 'background-color': '#26332c' } },
       { id: 'sat', type: 'raster', source: 'sat' },
       { id: 'roads', type: 'raster', source: 'roads', layout: { visibility: prefs.basemap === 'hybrid' ? 'visible' : 'none' } },
       { id: 'places', type: 'raster', source: 'places', layout: { visibility: prefs.basemap === 'hybrid' ? 'visible' : 'none' } },
@@ -1412,6 +1416,60 @@ function tileUrls(z, x, y) {
   if (z <= 14) urls.push(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`);
   return urls;
 }
+/* ---------- Precarga durante la reproducción ---------- */
+// Al darle a reproducir se precargaba la ruta ENTERA (miles de teselas de z12 a z16). Eso satura las
+// conexiones del navegador y la caché del service worker, y las teselas que se estaban viendo en ese
+// momento llegan tarde: se ven como cuadros negros. Ahora se prepara solo el tramo que la cámara va a
+// recorrer en los próximos segundos, al zoom que se está usando y con pocas peticiones a la vez.
+const PPLAY = { queue: [], running: 0, seen: new Set(), ultimoD: null };
+function pararPrecargaReproduccion() {
+  PPLAY.queue = [];
+  PPLAY.seen.clear();
+  PPLAY.ultimoD = null;
+}
+function precargarReproduccion(idx, dir) {
+  if (!S.pts || !S.pts.length) return;
+  const d = S.pts[idx].d;
+  // Se recalcula cada 150 m: más a menudo sería repetir trabajo y menos, llegar tarde
+  if (PPLAY.ultimoD != null && Math.abs(d - PPLAY.ultimoD) < 150) return;
+  PPLAY.ultimoD = d;
+  const z = Math.min(17, Math.max(13, Math.round(map.getZoom())));
+  const niveles = [[z, 1], [Math.min(17, z + 1), 0]];
+  const delante = 1200;   // metros que se preparan por delante de la cámara
+  const nuevas = [];
+  let j = idx, acum = 0;
+  while (j >= 0 && j < S.pts.length) {
+    const p = S.pts[j];
+    const avance = Math.abs(p.d - d);
+    if (avance > delante) break;
+    if (avance - acum >= 220) {
+      acum = avance;
+      for (const [zz, r] of niveles) {
+        const [tx, ty] = tileXY(p.lon, p.lat, zz);
+        for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) {
+          for (const u of tileUrls(zz, tx + dx, ty + dy)) if (!PPLAY.seen.has(u)) { PPLAY.seen.add(u); nuevas.push(u); }
+        }
+      }
+    }
+    j += dir;
+  }
+  if (!nuevas.length) return;
+  PPLAY.queue = PPLAY.queue.concat(nuevas).slice(0, 160);   // lo más cercano primero
+  bombaPrecarga();
+}
+// Tres peticiones a la vez: llega de sobra para ir por delante de la cámara sin ahogar al navegador
+// (que solo permite seis conexiones por servidor y necesita el resto para lo que se ve en pantalla).
+function bombaPrecarga() {
+  while (PPLAY.running < 2 && PPLAY.queue.length) {
+    const u = PPLAY.queue.shift();
+    PPLAY.running++;
+    fetch(u, { mode: 'cors', credentials: 'omit' }).catch(() => {}).finally(() => {
+      PPLAY.running--;
+      bombaPrecarga();
+    });
+  }
+}
+
 function prefetchRoute(fromIdx, backwards) {
   if (!S.pts) return;
   const key = S.pts.length + ':' + S.pts[0].lat + ':' + prefs.basemap + ':' + prefs.ovMtb + prefs.ovHike + prefs.ovLite + (prefs.cyclosmAlpha < 100);
@@ -1664,11 +1722,30 @@ function updateLive(i) {
   box.hidden = !PLAY.on;
 }
 
+// ¿Está ya cargada la imagen del mapa (la capa base) en la zona que se ve? Se mira solo esa fuente y
+// no `areTilesLoaded()`, que también se pone en falso por tipografías u otras capas y frenaría la
+// reproducción sin motivo.
+function teselasListas() {
+  try {
+    const base = prefs.basemap === 'cyclosm' ? 'cyclosm' : 'sat';
+    if (typeof map.isSourceLoaded === 'function') return map.isSourceLoaded(base);
+    if (typeof map.areTilesLoaded === 'function') return map.areTilesLoaded();
+  } catch (e) {}
+  return true;
+}
+
 function playFrame(now) {
   if (!PLAY.on) return;
   const dt = Math.min(0.1, (now - PLAY.last) / 1000); PLAY.last = now;
+  // Si la imagen de la zona aún no está, se avanza algo más despacio en vez de dejar huecos: la
+  // reproducción se ve fluida sin detenerse nunca del todo.
+  let dtEf = dt;
+  if (!teselasListas()) {
+    PLAY.frenado = Math.min(2.5, (PLAY.frenado || 0) + dt);
+    dtEf = dt * (PLAY.frenado > 1.5 ? 0.8 : 0.55);
+  } else PLAY.frenado = 0;
   const end = playAxis();
-  PLAY.x = Math.max(0, Math.min(end, PLAY.x + (S.hasTime ? 1 : NOMINAL_MS) * PLAY.speed * dt));
+  PLAY.x = Math.max(0, Math.min(end, PLAY.x + (S.hasTime ? 1 : NOMINAL_MS) * PLAY.speed * dtEf));
   const i = idxAtAxis(PLAY.x), j = Math.min(i + 1, S.pts.length - 1), a = S.pts[i], b = S.pts[j];
   const span = axisOf(b) - axisOf(a), f = span > 0 ? Math.min(1, (PLAY.x - axisOf(a)) / span) : 0;
   const lon = a.lon + (b.lon - a.lon) * f, lat = a.lat + (b.lat - a.lat) * f;
@@ -1684,6 +1761,8 @@ function playFrame(now) {
   PLAY.moving = true;
   map.jumpTo({ center: [lon, lat], bearing: PLAY.brg });
   PLAY.moving = false;
+  // Se prepara el tramo siguiente mientras avanza (con la cámara moviéndose en este sentido)
+  precargarReproduccion(i, PLAY.speed < 0 ? -1 : 1);
   if ((PLAY.speed > 0 && PLAY.x >= end) || (PLAY.speed < 0 && PLAY.x <= 0)) { pausePlay(true); return; }
   requestAnimationFrame(playFrame);
 }
@@ -1700,12 +1779,23 @@ function startPlay() {
   if (map.getSource('hover')) map.getSource('hover').setData(empty);
   const q0 = S.pts[idxAtAxis(PLAY.x)];
   PLAY.dot.setLngLat([q0.lon, q0.lat]).addTo(map);
-  prefetchRoute(idxAtAxis(PLAY.x), PLAY.speed < 0);
-  map.easeTo({ pitch: 65, zoom: Math.max(map.getZoom(), 15), duration: 800 });
+  // Precarga solo el tramo de delante, no la ruta entera (eso era lo que provocaba los cuadros negros)
+  pararPrecargaReproduccion();
+  precargarReproduccion(idxAtAxis(PLAY.x), PLAY.speed < 0 ? -1 : 1);
+  map.easeTo({ pitch: 65, zoom: zoomReproduccion(), duration: 800 });
   setTimeout(() => { if (PLAY.on) { PLAY.last = performance.now(); requestAnimationFrame(playFrame); } }, 820);
+}
+// Zoom con el que se reproduce: cerca, pero no tanto como para pedir cientos de teselas por segundo.
+// A velocidades altas (más de 10×) se baja a 15, que es donde la reproducción se ve fluida; si vas
+// despacio se respeta más el zoom que tuvieras.
+function zoomReproduccion() {
+  const z = map.getZoom();
+  const tope = PLAY.speed > 10 ? 15 : 16.5;
+  return Math.min(tope, Math.max(z, 14.5));
 }
 function pausePlay(ended) {
   PLAY.on = false;
+  pararPrecargaReproduccion();
   $('live').hidden = true;
   PLAY.dot.remove();
   if (S.sel != null) drawMarker(S.sel);
