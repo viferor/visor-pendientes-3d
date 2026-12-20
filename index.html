@@ -174,6 +174,21 @@ body.freehand #map .maplibregl-canvas-container, body.freehand #map canvas{touch
   font:700 14px/1 var(--display);font-variant-numeric:tabular-nums;cursor:pointer}
 #speedVal:focus-visible{outline:2px solid var(--paint);outline-offset:2px}
 #live{touch-action:none;cursor:move;user-select:none}
+/* Ficha de fotos a pie de camino (Panoramax / Mapillary) y enlace a Street View */
+#fotoCard{position:absolute;left:12px;bottom:calc(var(--profile-h) + var(--safe-area-inset-bottom, env(safe-area-inset-bottom,0px)) + 30px);z-index:4;
+  width:min(300px, calc(100% - 24px));display:flex;flex-direction:column;gap:6px;padding:8px;background:var(--panel);
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:10px}
+#fotoCard .foto-img{position:relative;aspect-ratio:4/3;max-width:100%;border-radius:6px;overflow:hidden;background:#000;display:grid;place-items:center}
+#fotoCard img{width:100%;height:100%;object-fit:cover;display:block}
+#fotoCard #fotoVacia{color:var(--muted);font-size:12.5px;padding:12px;text-align:center}
+#fotoCard .foto-meta{margin:0;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+#fotoCard .row{flex-wrap:nowrap}
+#fotoCard .btn{padding:7px 8px;font-size:13px;text-decoration:none;flex:1}
+#fotoCard #fotoPrev, #fotoCard #fotoNext, #fotoCard #fotoCerrar{flex:none;width:34px}
+#mlyToken{width:100%;font-size:12.5px}
+/* Al reproducir no hace falta el título del panel */
+body.playing #panel h1{display:none}
+@media (max-width:640px){ #fotoCard{width:min(230px, calc(100% - 24px))} }
 #playBtn{flex:none;width:40px;height:40px;border-radius:50%;border:0;background:var(--paint);color:#1b1a0c;font:700 16px/1 var(--body);cursor:pointer}
 #playBtn:focus-visible{outline:2px solid #fff;outline-offset:2px}
 #playProgress{flex:1;min-width:60px;accent-color:var(--paint)}
@@ -347,6 +362,13 @@ body.layout .movable *{pointer-events:none}
           <label class="check"><input type="checkbox" id="ovCatRuta"> Marcar en la ruta el tipo de parcela (verde: pública · rojo: particular)</label>
           <label class="check"><input type="checkbox" id="ovVvpp"> Vías pecuarias (Andalucía)</label>
           <label class="check"><input type="checkbox" id="ovMontes"> Montes públicos (Andalucía)</label>
+          <label class="check"><input type="checkbox" id="ovPano"> Fotos a pie de camino · Panoramax</label>
+          <label class="check"><input type="checkbox" id="ovMly"> Fotos a pie de camino · Mapillary</label>
+          <div class="stack" id="mlyTokenRow">
+            <input type="text" id="mlyToken" placeholder="Token de cliente de Mapillary (MLY|…)" autocomplete="off" spellcheck="false">
+            <p class="hint">Mapillary pide una clave gratuita: créala en mapillary.com → Dashboard → Developers →
+            «Register application» y pega aquí el «Client token».</p>
+          </div>
         </div>
         <label for="catAlpha" id="catAlphaLbl">Catastro</label>
         <input id="catAlpha" type="range" min="10" max="100" step="5" value="80" title="Opacidad de la capa del Catastro">
@@ -393,6 +415,8 @@ body.layout .movable *{pointer-events:none}
             <p class="ldt"><b>Rutas MTB y de senderismo GR, PR y SL:</b> Waymarked Trails (CC BY-SA).</p>
             <p class="ldt"><b>Parcelas y referencias catastrales:</b> © Dirección General del Catastro (WMS y servicio de coordenadas).</p>
             <p class="ldt"><b>Vías pecuarias y montes públicos de Andalucía:</b> REDIAM, Junta de Andalucía (WMS).</p>
+            <p class="ldt"><b>Fotos a pie de camino:</b> Panoramax (fotos de sus autores, con su licencia) y
+            Mapillary (© Mapillary, CC BY-SA). Street View se abre en Google Maps.</p>
             <p class="ldt"><b>Relieve 3D:</b> Terrain Tiles (Mapzen / AWS Open Data).</p>
             <p class="ldt"><b>Cálculo de rutas:</b> OSRM (servidor público de FOSSGIS) y BRouter (brouter.de) · datos © colaboradores de OpenStreetMap.</p>
             <p class="ldt"><b>Mapa:</b> MapLibre GL JS (BSD).</p>
@@ -445,6 +469,17 @@ body.layout .movable *{pointer-events:none}
   </div>
 </div>
 <div id="live" hidden aria-live="off"></div>
+<div id="fotoCard" hidden aria-live="polite">
+  <div class="foto-img"><img id="fotoImg" alt="Foto del camino más cercana al punto marcado"><span id="fotoVacia" hidden>Sin fotos abiertas a menos de 50 m de este punto</span></div>
+  <p class="foto-meta" id="fotoMeta"></p>
+  <div class="row">
+    <button class="btn" id="fotoPrev" type="button" aria-label="Foto anterior">‹</button>
+    <button class="btn" id="fotoNext" type="button" aria-label="Foto siguiente">›</button>
+    <a class="btn" id="fotoAbrir" target="_blank" rel="noopener">Ampliar</a>
+    <a class="btn primary" id="fotoSV" target="_blank" rel="noopener" title="Abre Google Maps en este punto">Street View</a>
+    <button class="btn" id="fotoCerrar" type="button" aria-label="Cerrar">×</button>
+  </div>
+</div>
 
 <div id="layoutBar" hidden>
   <span>Arrastra los controles adonde quieras</span>
@@ -482,7 +517,7 @@ const WMT = /\.vercel\.app$/.test(location.hostname) ? location.origin + '/wmt' 
 const CAT = /\.vercel\.app$/.test(location.hostname) ? location.origin + '/catastro' : 'https://ovc.catastro.meh.es';
 // Servicios WMS de la REDIAM (Junta de Andalucía), también a través de Vercel
 const RED = /\.vercel\.app$/.test(location.hostname) ? location.origin + '/rediam' : 'https://www.juntadeandalucia.es/medioambiente/mapwms';
-const prefs = Object.assign({ exag: 1.5, labels: true, profile: true, alpha: 86, route: 'bike', seglen: 'auto', basemap: 'sat', follow: true, arrows: true, arrowStep: 'auto', playAlpha: 86, ovMtb: false, ovHike: false, ovLite: false, cyclosmAlpha: 100, ovNames: true, ovEdif: true, ovCat: false, catAlpha: 80, ovVvpp: false, ovMontes: false, ovCatRuta: true },
+const prefs = Object.assign({ exag: 1.5, labels: true, profile: true, alpha: 86, route: 'bike', seglen: 'auto', basemap: 'sat', follow: true, arrows: true, arrowStep: 'auto', playAlpha: 86, ovMtb: false, ovHike: false, ovLite: false, cyclosmAlpha: 100, ovNames: true, ovEdif: true, ovCat: false, catAlpha: 80, ovVvpp: false, ovMontes: false, ovCatRuta: true, ovPano: false, ovMly: false, mlyToken: '' },
   (() => { try { return JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch (e) { return {}; } })());
 function savePrefs() { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (e) {} }
 
@@ -1333,6 +1368,173 @@ function hoverOut() {
 }
 function clearSelection() { S.sel = null; hoverOut(); if (PUNTO_TRACK) PUNTO_TRACK.remove(); }
 
+/* ---------- Fotos a pie de camino y Street View ---------- */
+// Panoramax (libre, sin clave) y Mapillary (clave gratuita del usuario): capas de cobertura en el mapa y,
+// al marcar un punto del track, la foto más cercana. La cobertura de Google Street View no se puede
+// mostrar fuera de Google Maps; se ofrece un enlace que abre Street View en el punto, mirando al rumbo.
+const PANO_API = 'https://api.panoramax.xyz/api';
+const FOTOS = { lista: [], idx: 0, ll: null, rumbo: 0, pedido: 0, ultimo: null, ultimoT: 0 };
+const fotosActivas = () => prefs.ovPano || (prefs.ovMly && !!prefs.mlyToken);
+function enlaceStreetView(lat, lon, rumbo) {
+  return `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat.toFixed(6)},${lon.toFixed(6)}` +
+    (Number.isFinite(rumbo) ? `&heading=${Math.round(((rumbo % 360) + 360) % 360)}` : '');
+}
+function cajaAlrededor(ll, m) {
+  const dLat = m / 111320, dLon = m / (111320 * Math.cos(ll.lat * Math.PI / 180));
+  return [ll.lng - dLon, ll.lat - dLat, ll.lng + dLon, ll.lat + dLat];
+}
+async function fotosPanoramax(ll, radio) {
+  const b = cajaAlrededor(ll, radio).map(v => v.toFixed(6)).join(',');
+  const r = await fetch(`${PANO_API}/search?bbox=${b}&limit=20`);
+  if (!r.ok) throw new Error('Panoramax ' + r.status);
+  const j = await r.json();
+  return (j.features || []).map(f => {
+    const c = f.geometry && f.geometry.coordinates, a = f.assets || {}, pr = f.properties || {};
+    if (!c) return null;
+    const img = (a.sd || a.thumb || a.hd || {}).href;
+    if (!img) return null;
+    return { fuente: 'Panoramax', id: f.id, lon: c[0], lat: c[1], img, fecha: pr.datetime,
+      rumbo: pr['view:azimuth'], ver: `https://api.panoramax.xyz/#focus=pic&pic=${encodeURIComponent(f.id)}` };
+  }).filter(Boolean);
+}
+async function fotosMapillary(ll, radio) {
+  const b = cajaAlrededor(ll, radio).map(v => v.toFixed(6)).join(',');
+  const r = await fetch(`https://graph.mapillary.com/images?access_token=${encodeURIComponent(prefs.mlyToken)}` +
+    `&fields=id,thumb_1024_url,captured_at,compass_angle,geometry&bbox=${b}&limit=20`);
+  if (r.status === 401 || r.status === 403) throw new Error('El token de Mapillary no es válido');
+  if (!r.ok) throw new Error('Mapillary ' + r.status);
+  const j = await r.json();
+  return (j.data || []).map(f => f.geometry && f.thumb_1024_url ? {
+    fuente: 'Mapillary', id: f.id, lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], img: f.thumb_1024_url,
+    fecha: f.captured_at ? new Date(f.captured_at).toISOString() : null, rumbo: f.compass_angle,
+    ver: `https://www.mapillary.com/app/?pKey=${encodeURIComponent(f.id)}&focus=photo`
+  } : null).filter(Boolean);
+}
+// Fotos a menos de `radio` metros, de la más cercana a la más lejana. Si una fuente falla, se usan las demás.
+async function fotosCerca(ll, radio = 50) {
+  const tareas = [];
+  if (prefs.ovPano) tareas.push(fotosPanoramax(ll, radio));
+  if (prefs.ovMly && prefs.mlyToken) tareas.push(fotosMapillary(ll, radio));
+  const res = await Promise.allSettled(tareas);
+  const fallos = res.filter(x => x.status === 'rejected').map(x => String(x.reason && x.reason.message || x.reason));
+  const lista = res.filter(x => x.status === 'fulfilled').flatMap(x => x.value);
+  for (const f of lista) f.dist = haversine({ lat: ll.lat, lon: ll.lng }, f);
+  return { lista: lista.filter(f => f.dist <= radio).sort((a, b) => a.dist - b.dist), fallos };
+}
+function pintarFoto() {
+  const f = FOTOS.lista[FOTOS.idx], card = $('fotoCard');
+  card.hidden = false;
+  const ll = FOTOS.ll;
+  $('fotoSV').href = enlaceStreetView(ll.lat, ll.lng, FOTOS.rumbo);
+  const varias = FOTOS.lista.length > 1;
+  $('fotoPrev').hidden = $('fotoNext').hidden = !varias;
+  if (!f) {
+    $('fotoImg').hidden = true; $('fotoVacia').hidden = false;
+    $('fotoAbrir').hidden = true;
+    $('fotoMeta').textContent = FOTOS.error || 'Puedes verlo igualmente en Street View, si Google tiene imágenes aquí.';
+    return;
+  }
+  $('fotoImg').hidden = false; $('fotoVacia').hidden = true; $('fotoAbrir').hidden = false;
+  $('fotoImg').src = f.img;
+  $('fotoAbrir').href = f.ver;
+  const fecha = f.fecha ? new Date(f.fecha).toLocaleDateString('es-ES', { year: 'numeric', month: 'short' }) : '';
+  $('fotoMeta').textContent = `${f.fuente} · a ${Math.round(f.dist)} m${fecha ? ' · ' + fecha : ''}` +
+    (varias ? ` · ${FOTOS.idx + 1}/${FOTOS.lista.length}` : '');
+}
+// Busca y enseña las fotos alrededor de un punto. En la reproducción se pide como mucho cada 3 s y
+// solo si el punto se ha movido más de 60 m, para no saturar los servicios.
+async function mostrarFotos(ll, rumbo, { reproduccion = false } = {}) {
+  if (!fotosActivas()) return;
+  if (reproduccion) {
+    const ahora = Date.now();
+    if (ahora - FOTOS.ultimoT < 3000) return;
+    if (FOTOS.ultimo && haversine({ lat: FOTOS.ultimo.lat, lon: FOTOS.ultimo.lng }, { lat: ll.lat, lon: ll.lng }) < 60) return;
+    FOTOS.ultimoT = ahora;
+  }
+  FOTOS.ultimo = ll;
+  const n = ++FOTOS.pedido;
+  FOTOS.ll = ll; FOTOS.rumbo = rumbo;
+  if (!reproduccion) { FOTOS.lista = []; FOTOS.idx = 0; FOTOS.error = ''; $('fotoMeta').textContent = 'Buscando fotos…'; $('fotoCard').hidden = false; }
+  const { lista, fallos } = await fotosCerca(ll);
+  if (n !== FOTOS.pedido) return;               // llegó otra petición más nueva
+  // Prioriza las fotos que miran hacia donde va la ruta
+  if (Number.isFinite(rumbo)) {
+    const peso = f => f.dist + (Number.isFinite(f.rumbo) ? Math.abs(((f.rumbo - rumbo + 540) % 360) - 180) / 6 : 15);
+    lista.sort((a, b) => peso(a) - peso(b));
+  }
+  FOTOS.lista = lista; FOTOS.idx = 0;
+  FOTOS.error = !lista.length && fallos.length ? 'No se pudo consultar: ' + fallos.join(' · ') : '';
+  pintarFoto();
+}
+function mostrarFotosTrack(i, opciones) {
+  if (!S.pts || i == null || !S.pts[i]) return;
+  const p = S.pts[i];
+  let rumbo = NaN; try { rumbo = headingAt(i); } catch (e) {}
+  return mostrarFotos({ lng: p.lon, lat: p.lat }, rumbo, opciones);
+}
+$('fotoPrev').addEventListener('click', () => { if (FOTOS.lista.length) { FOTOS.idx = (FOTOS.idx - 1 + FOTOS.lista.length) % FOTOS.lista.length; pintarFoto(); } });
+$('fotoNext').addEventListener('click', () => { if (FOTOS.lista.length) { FOTOS.idx = (FOTOS.idx + 1) % FOTOS.lista.length; pintarFoto(); } });
+$('fotoCerrar').addEventListener('click', () => { $('fotoCard').hidden = true; FOTOS.pedido++; });
+
+// Capas de cobertura
+async function urlTeselasPanoramax() {
+  try {
+    const j = await (await fetch(PANO_API)).json();
+    const l = (j.links || []).find(x => x.rel === 'xyz' && /vector-tile/.test(x.type || ''));
+    if (l && l.href) return l.href;
+  } catch (e) {}
+  return `${PANO_API}/map/{z}/{x}/{y}.mvt`;
+}
+async function applyFotoLayers() {
+  await mapReady;
+  const antes = map.getLayer('route-casing') ? 'route-casing' : undefined;
+  if (prefs.ovPano && !map.getSource('pano')) {
+    map.addSource('pano', { type: 'vector', tiles: [await urlTeselasPanoramax()], minzoom: 0, maxzoom: 15,
+      attribution: 'Fotos: Panoramax' });
+    map.addLayer({ id: 'pano-seq', type: 'line', source: 'pano', 'source-layer': 'sequences',
+      layout: { 'line-cap': 'round' }, paint: { 'line-color': '#3fa9f5', 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 1.5, 16, 4], 'line-opacity': 0.85 } }, antes);
+    map.addLayer({ id: 'pano-pic', type: 'circle', source: 'pano', 'source-layer': 'pictures', minzoom: 15,
+      paint: { 'circle-radius': 4, 'circle-color': '#3fa9f5', 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 } }, antes);
+  }
+  if (prefs.ovMly && prefs.mlyToken && !map.getSource('mly')) {
+    map.addSource('mly', { type: 'vector', minzoom: 6, maxzoom: 14,
+      tiles: [`https://tiles.mapillary.com/maps/vtp/mly1_public/2/{z}/{x}/{y}?access_token=${encodeURIComponent(prefs.mlyToken)}`],
+      attribution: 'Fotos: © Mapillary' });
+    map.addLayer({ id: 'mly-seq', type: 'line', source: 'mly', 'source-layer': 'sequence',
+      layout: { 'line-cap': 'round' }, paint: { 'line-color': '#35af6d', 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 1.5, 16, 4], 'line-opacity': 0.85 } }, antes);
+    map.addLayer({ id: 'mly-img', type: 'circle', source: 'mly', 'source-layer': 'image', minzoom: 15,
+      paint: { 'circle-radius': 4, 'circle-color': '#35af6d', 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 } }, antes);
+  }
+  const vis = (on, ids) => ids.forEach(id => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'));
+  vis(prefs.ovPano, ['pano-seq', 'pano-pic']);
+  vis(prefs.ovMly && !!prefs.mlyToken, ['mly-seq', 'mly-img']);
+  if (!fotosActivas()) $('fotoCard').hidden = true;
+}
+function syncFotoControles() {
+  $('ovPano').checked = prefs.ovPano; $('ovMly').checked = prefs.ovMly;
+  $('mlyToken').value = prefs.mlyToken || '';
+  $('mlyTokenRow').hidden = !prefs.ovMly;
+}
+$('ovPano').addEventListener('change', e => {
+  prefs.ovPano = e.target.checked; savePrefs(); applyFotoLayers();
+  if (prefs.ovPano) setStatus('Fotos en azul (Panoramax). Toca el track o el perfil para ver la foto más cercana.');
+});
+$('ovMly').addEventListener('change', e => {
+  prefs.ovMly = e.target.checked; savePrefs(); syncFotoControles(); applyFotoLayers();
+  if (prefs.ovMly) setStatus(prefs.mlyToken ? 'Fotos en verde (Mapillary). Toca el track o el perfil para ver la foto más cercana.' : 'Pega tu token de Mapillary para ver sus fotos.');
+});
+$('mlyToken').addEventListener('change', e => {
+  const t = e.target.value.trim();
+  if (t === prefs.mlyToken) return;
+  prefs.mlyToken = t; savePrefs();
+  // Con otro token hay que rehacer la fuente
+  for (const id of ['mly-seq', 'mly-img']) if (map.getLayer(id)) map.removeLayer(id);
+  if (map.getSource('mly')) map.removeSource('mly');
+  applyFotoLayers();
+});
+syncFotoControles();
+applyFotoLayers();
+
 /* ---------- Toque sobre el track: se señala en el perfil ---------- */
 function initToqueTrack() {
   PUNTO_TRACK = new maplibregl.Marker({ element: (() => {
@@ -1347,8 +1549,19 @@ function initToqueTrack() {
     // Solo si ha sido un toque (no un arrastre para mover el mapa) y con la ruta a la vista
     if (Math.hypot(e.clientX - ini.x, e.clientY - ini.y) > 8 || Date.now() - ini.t > 700) return;
     const rect = map.getCanvas().getBoundingClientRect();
-    const ll = map.unproject([e.clientX - rect.left, e.clientY - rect.top]);
-    if (marcarEnTrack) marcarEnTrack(ll, false);
+    const px = [e.clientX - rect.left, e.clientY - rect.top];
+    const ll = map.unproject(px);
+    // ¿Se ha tocado una línea de fotos lejos del track? Entonces la foto es la de ese punto.
+    if (fotosActivas()) {
+      const capas = ['pano-seq', 'pano-pic', 'mly-seq', 'mly-img'].filter(id => map.getLayer(id));
+      const enFoto = capas.length && map.queryRenderedFeatures([[px[0] - 8, px[1] - 8], [px[0] + 8, px[1] + 8]], { layers: capas }).length;
+      const enTrack = map.getLayer('route-line') && map.queryRenderedFeatures([[px[0] - 10, px[1] - 10], [px[0] + 10, px[1] + 10]], { layers: ['route-line'] }).length;
+      if (enFoto && !enTrack) { mostrarFotos(ll, NaN); return; }
+    }
+    if (marcarEnTrack) {
+      const i = marcarEnTrack(ll, false);
+      if (i != null && fotosActivas()) mostrarFotosTrack(i);
+    }
   });
 }
 
@@ -1397,7 +1610,11 @@ over.addEventListener('pointermove', e => {
   rafPending = true;
   requestAnimationFrame(() => { rafPending = false; selectAt(lastX, true); });
 });
-const endDrag = e => { dragging = false; try { over.releasePointerCapture(e.pointerId); } catch (err) {} };
+const endDrag = e => {
+  const era = dragging;
+  dragging = false; try { over.releasePointerCapture(e.pointerId); } catch (err) {}
+  if (era && !PLAY.on && S.sel != null && fotosActivas()) mostrarFotosTrack(S.sel);
+};
 over.addEventListener('pointerup', endDrag);
 over.addEventListener('pointercancel', endDrag);
 over.addEventListener('pointerleave', () => { if (!dragging) hoverOut(); });
@@ -1771,6 +1988,8 @@ function playFrame(now) {
     PLAY.uiAt = now;
     drawMarker(i, true);
     $('playProgress').value = PLAY.x / end * 1000;
+    // Fotos a pie de camino durante la reproducción (como mucho cada 3 s y cada 60 m)
+    if (fotosActivas()) mostrarFotosTrack(i, { reproduccion: true });
   }
   const target = headingAt(i);
   PLAY.brg = PLAY.brg == null ? target : PLAY.brg + angleDiff(PLAY.brg, target) * Math.min(1, dt * 1.2);
@@ -1942,6 +2161,7 @@ mapReady.then(() => {
   makeMovable(document.querySelector('.maplibregl-ctrl-top-right'), 'mapButtons');
   makeMovable($('player'), 'player');
   makeMovable($('live'), 'live');
+  makeMovable($('fotoCard'), 'foto');
   initToqueTrack();
 });
 addEventListener('resize', () => MOVABLE.forEach(placeMovable));
@@ -2661,7 +2881,8 @@ async function queryPoint(ll) {
   const parts = await Promise.all([prefs.ovCat ? catastroHtml(ll) : { estado: 'vacio', html: '' }, queryWms('ovVvpp', ll), queryWms('ovMontes', ll)]);
   const html = parts.filter(p => p && p.html).map(p => p.html).join('<hr>');
   const fallos = parts.filter(p => p && p.estado === 'servicio').length;
-  const pie = `<p class="ldt">${AVISO_CARTOGRAFICO}</p>`;
+  const pie = `<p class="ldt">${AVISO_CARTOGRAFICO}</p>` +
+    `<p><a href="${enlaceStreetView(ll.lat, ll.lng)}" target="_blank" rel="noopener">Ver este punto en Google Street View</a></p>`;
   const aviso = fallos ? `<p class="warn">No se pudo consultar ${fallos === 1 ? 'una de las fuentes' : 'algunas fuentes'}: lo que falta no significa que no haya nada en este punto.</p>` : '';
   const resultado = {
     estado: fallos ? 'servicio' : (html ? 'ok' : 'vacio'),

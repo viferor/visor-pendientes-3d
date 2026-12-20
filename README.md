@@ -38,7 +38,13 @@ un punto y guardar el mapa de una ruta para usarla sin cobertura.
 - Rutas MTB señalizadas y rutas de senderismo GR, PR y SL (Waymarked Trails).
 - **Parcelas del Catastro**, con opacidad y consulta al tocar el mapa.
 - **Vías pecuarias** y **montes públicos de Andalucía** (REDIAM, Junta de Andalucía).
-- Ficha conjunta al tocar el mapa: reúne Catastro, vías pecuarias y montes en una sola consulta visual.
+- Ficha conjunta al tocar el mapa: reúne Catastro, vías pecuarias y montes en una sola consulta visual,
+  con un enlace para ver ese punto en Google Street View.
+- **Fotos a pie de camino**: cobertura de **Panoramax** (azul, sin clave) y **Mapillary** (verde, con un
+  token de cliente gratuito que pone el usuario). Al tocar el track o el perfil, una ficha movible
+  muestra la foto más cercana (prefiere las que miran en el sentido de la marcha), permite pasar a las
+  siguientes, ampliarla en su visor y abrir **Street View** en ese punto mirando al rumbo de la ruta.
+  Durante la reproducción la foto se actualiza como mucho cada 3 s y cada 60 m.
 
 ### Sin cobertura
 
@@ -91,6 +97,8 @@ Ejecutan `index.html` y `sw.js` **reales** en un entorno simulado, sin navegador
   sin conexión y prioridad de la caché de mapas guardados.
 - Sin cobertura: composición exacta de lo que se guarda por capas y guardado real en la caché.
 - Ficha cartográfica: Catastro y capas de la Junta con datos, sin datos, servicio caído y excepción XML.
+- Fotos a pie de camino: unión de Panoramax y Mapillary, radio, fallo de una fuente, token ausente,
+  respuestas tardías y enlace a Street View.
 
 El workflow de GitHub Actions las ejecuta **antes** de comprobar la compilación del APK.
 
@@ -127,6 +135,8 @@ funciona, pero no se instala.
   información de sus fuentes originales y **no acreditan** titularidad, deslinde ni derechos de paso.
   En el Catastro, las parcelas numeradas a partir de 9000 se señalan como **indicio cartográfico** de
   dominio público (caminos, arroyos, carreteras o vías pecuarias), no como una determinación jurídica.
+- **Google Street View no muestra su cobertura en el mapa**: sus condiciones solo permiten pintarla en
+  mapas de Google con su API de pago. La app abre Street View en Google Maps desde el punto marcado.
 - Las altitudes del modelo de terreno tienen el detalle de las Terrain Tiles (hasta zoom 15); para
   tramos muy cortos (10-15 m) conviene usar la altitud del propio GPX, y la app lo avisa.
 
@@ -139,6 +149,7 @@ funciona, pero no se instala.
 - Parcelas catastrales y consulta de referencias: © Dirección General del Catastro (servicios WMS y de
   coordenadas, a través de Vercel).
 - Vías pecuarias y montes públicos de Andalucía: REDIAM, Junta de Andalucía (WMS, a través de Vercel).
+- Fotos a pie de camino: Panoramax (cada foto con la licencia de su autor) y © Mapillary (CC BY-SA).
 - Relieve: Terrain Tiles (Mapzen / AWS Open Data).
 - Cálculo de rutas: OSRM (servidor público de FOSSGIS) y BRouter (brouter.de) · datos © colaboradores
   de OpenStreetMap.

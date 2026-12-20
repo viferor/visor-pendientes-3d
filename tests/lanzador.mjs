@@ -7,6 +7,7 @@ import './pruebas/app.test.mjs';
 import './pruebas/android.test.mjs';
 import './pruebas/servicio.test.mjs';
 import './pruebas/offline.test.mjs';
+import './pruebas/fotos.test.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
