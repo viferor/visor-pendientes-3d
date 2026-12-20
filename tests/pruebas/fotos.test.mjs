@@ -270,3 +270,21 @@ await test('RP2', 'Perfil: tocarlo durante la reproducción salta a ese punto si
   assert(a.PLAY.x !== antes || a.S.sel != null, 'la posición pasa al punto tocado');
   a.PLAY.on = false;
 });
+
+await test('FV14', 'Toque en el mapa: lejos del track enseña la imagen de ese punto; cerca, marca el track', async () => {
+  // Google devuelve la panorámica en el mismo punto que se le pregunta
+  const { app, a } = appConTrack(u => { const [la, lo] = /location=([-\d.]+),([-\d.]+)/.exec(String(u)).slice(1).map(Number); return resp({ status: 'OK', pano_id: 'X', location: { lat: la, lng: lo } }); });
+  // Proyección simple: 1 px = 1 m aprox. alrededor de P0
+  const m = app.mapStub;
+  m.project = ([lon, lat]) => ({ x: (lon - P0.lng) * 88000, y: -(lat - P0.lat) * 111000 });
+  m.unproject = ([x, y]) => ({ lng: P0.lng + x / 88000, lat: P0.lat - y / 111000 });
+  m.getLayer = () => null;   // la capa del track aún no pintada: se mide con el punto más cercano
+  eq(a.tocaTrack([10, -200]), true, 'a 10 px del track cuenta como tocar el track');
+  eq(a.tocaTrack([300, -200]), false, 'a 300 px es otro punto del mapa');
+  // Lejos del track con Street View activo: se busca la imagen de ese punto
+  a.prefs.ovGsv = true;
+  const ll = m.unproject([300, -200]);
+  await a.mostrarFotos(ll, 0);
+  eq(a.FOTOS.ll.lng, ll.lng, 'la ficha es del punto tocado, no del track');
+  eq(a.FOTOS.lista[0].fuente, 'Google Street View', 'con la panorámica de Google');
+});

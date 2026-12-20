@@ -139,6 +139,7 @@ input[type=range]{accent-color:var(--paint)}
   padding:5px 8px;font:500 12.5px/1.3 var(--body);white-space:nowrap;font-variant-numeric:tabular-nums}
 #tip b{font-family:var(--display);font-size:15px}
 /* Punto señalado sobre el track (al tocarlo en el mapa o al marcarlo en el perfil) */
+.punto-foto{width:14px;height:14px;border-radius:50%;background:#3fa9f5;border:3px solid #fff;box-shadow:0 1px 6px rgba(0,0,0,.6)}
 .punto-track{width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid #111;box-shadow:0 1px 6px rgba(0,0,0,.6)}
 
 /* Etiquetas de pendiente */
@@ -1542,7 +1543,7 @@ function mostrarFotosTrack(i, opciones) {
 }
 $('fotoPrev').addEventListener('click', () => { if (FOTOS.lista.length) { FOTOS.idx = (FOTOS.idx - 1 + FOTOS.lista.length) % FOTOS.lista.length; pintarFoto(); } });
 $('fotoNext').addEventListener('click', () => { if (FOTOS.lista.length) { FOTOS.idx = (FOTOS.idx + 1) % FOTOS.lista.length; pintarFoto(); } });
-$('fotoCerrar').addEventListener('click', () => { $('fotoCard').hidden = true; FOTOS.pedido++; });
+$('fotoCerrar').addEventListener('click', () => { $('fotoCard').hidden = true; FOTOS.pedido++; if (PUNTO_FOTO) PUNTO_FOTO.remove(); });
 
 // Capas de cobertura
 async function urlTeselasPanoramax() {
@@ -2060,7 +2061,25 @@ $('svfMenos').addEventListener('click', () => svfAjustar(0, -0.5));
 $('svfFrente').addEventListener('click', () => { prefs.svOff = 0; prefs.svPit = 0; prefs.svZoom = 1; savePrefs(); svfBotonFrente(); svfAplicarVista(); });
 
 /* ---------- Toque sobre el track: se señala en el perfil ---------- */
+// ¿El toque (en píxeles de pantalla) cae sobre el track o a menos de 30 px de él?
+function tocaTrack(px) {
+  if (!S.pts || !S.pts.length) return false;
+  try {
+    if (map.getLayer('route-line') && map.queryRenderedFeatures([[px[0] - 30, px[1] - 30], [px[0] + 30, px[1] + 30]], { layers: ['route-line'] }).length) return true;
+  } catch (e) {}
+  // Por si la capa aún no se ha pintado: el punto del track más cercano, en pantalla
+  try {
+    const i = indiceMasCercano(map.unproject(px));
+    if (i == null) return false;
+    const q = map.project([S.pts[i].lon, S.pts[i].lat]);
+    return Math.hypot(q.x - px[0], q.y - px[1]) <= 30;
+  } catch (e) { return true; }
+}
+let PUNTO_FOTO = null;
 function initToqueTrack() {
+  PUNTO_FOTO = new maplibregl.Marker({ element: (() => {
+    const el = document.createElement('div'); el.className = 'punto-foto'; return el;
+  })(), anchor: 'center' });
   PUNTO_TRACK = new maplibregl.Marker({ element: (() => {
     const el = document.createElement('div'); el.className = 'punto-track'; return el;
   })(), anchor: 'center' });
@@ -2069,19 +2088,23 @@ function initToqueTrack() {
   lienzo.addEventListener('pointerdown', e => { inicioToque = { x: e.clientX, y: e.clientY, t: Date.now() }; });
   lienzo.addEventListener('pointerup', e => {
     const ini = inicioToque; inicioToque = null;
-    if (!ini || D.active || !S.pts) return;
+    if (!ini || D.active || SVF.on) return;
+    if (!S.pts && !fotosActivas()) return;
     // Solo si ha sido un toque (no un arrastre para mover el mapa) y con la ruta a la vista
     if (Math.hypot(e.clientX - ini.x, e.clientY - ini.y) > 8 || Date.now() - ini.t > 700) return;
     const rect = map.getCanvas().getBoundingClientRect();
     const px = [e.clientX - rect.left, e.clientY - rect.top];
     const ll = map.unproject(px);
-    // ¿Se ha tocado una línea de fotos lejos del track? Entonces la foto es la de ese punto.
-    if (fotosActivas()) {
-      const capas = ['pano-seq', 'pano-pic', 'mly-seq', 'mly-img'].filter(id => map.getLayer(id));
-      const enFoto = capas.length && map.queryRenderedFeatures([[px[0] - 8, px[1] - 8], [px[0] + 8, px[1] + 8]], { layers: capas }).length;
-      const enTrack = map.getLayer('route-line') && map.queryRenderedFeatures([[px[0] - 10, px[1] - 10], [px[0] + 10, px[1] + 10]], { layers: ['route-line'] }).length;
-      if (enFoto && !enTrack) { mostrarFotos(ll, NaN); return; }
+    // Con Street View o fotos activados, tocar fuera del track enseña la imagen de ESE punto del mapa
+    // (Street View de Google primero y, si no hay, las fotos de las otras fuentes elegidas), mirando
+    // hacia donde mira el mapa. Cerca del track (a menos de 30 px) se marca el punto del track, como siempre.
+    if (fotosActivas() && !tocaTrack(px)) {
+      if (PUNTO_FOTO) PUNTO_FOTO.setLngLat([ll.lng, ll.lat]).addTo(map);
+      mostrarFotos(ll, map.getBearing());
+      return;
     }
+    if (!S.pts) return;
+    if (PUNTO_FOTO) PUNTO_FOTO.remove();
     if (marcarEnTrack) {
       const i = marcarEnTrack(ll, false);
       if (i != null && SVF.on) svfIr(i);
