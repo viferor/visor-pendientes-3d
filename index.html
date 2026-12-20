@@ -180,6 +180,9 @@ body.freehand #map .maplibregl-canvas-container, body.freehand #map canvas{touch
   backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:10px}
 #fotoCard .foto-img{position:relative;aspect-ratio:4/3;max-width:100%;border-radius:6px;overflow:hidden;background:#000;display:grid;place-items:center}
 #fotoCard img{width:100%;height:100%;object-fit:cover;display:block}
+#fotoCard iframe{width:100%;height:100%;border:0;display:block}
+#fotoCard.google{width:min(380px, calc(100% - 24px))}
+#gKey{width:100%;font-size:12.5px}
 #fotoCard #fotoVacia{color:var(--muted);font-size:12.5px;padding:12px;text-align:center}
 #fotoCard .foto-meta{margin:0;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 #fotoCard .row{flex-wrap:nowrap}
@@ -362,6 +365,14 @@ body.layout .movable *{pointer-events:none}
           <label class="check"><input type="checkbox" id="ovCatRuta"> Marcar en la ruta el tipo de parcela (verde: pública · rojo: particular)</label>
           <label class="check"><input type="checkbox" id="ovVvpp"> Vías pecuarias (Andalucía)</label>
           <label class="check"><input type="checkbox" id="ovMontes"> Montes públicos (Andalucía)</label>
+          <label class="check"><input type="checkbox" id="ovGsv"> Street View de Google (zonas con imágenes y ruta en verde donde hay)</label>
+          <div class="stack" id="gKeyRow">
+            <p class="hint" id="gsvInfo"></p>
+            <input type="text" id="gKey" placeholder="Clave de Google Maps (vacía = la de Cuídate)" autocomplete="off" spellcheck="false">
+            <p class="hint">Usa la clave de Cuídate salvo que pongas otra. Google tiene que admitir esta web en la clave
+            (Google Cloud → Credenciales → la clave → Sitios web: <b>visor-pendientes-3d.vercel.app/*</b>).
+            Las calles en azul necesitan además «Map Tiles API»; sin ella solo se colorea la ruta.</p>
+          </div>
           <label class="check"><input type="checkbox" id="ovPano"> Fotos a pie de camino · Panoramax</label>
           <label class="check"><input type="checkbox" id="ovMly"> Fotos a pie de camino · Mapillary</label>
           <div class="stack" id="mlyTokenRow">
@@ -416,7 +427,7 @@ body.layout .movable *{pointer-events:none}
             <p class="ldt"><b>Parcelas y referencias catastrales:</b> © Dirección General del Catastro (WMS y servicio de coordenadas).</p>
             <p class="ldt"><b>Vías pecuarias y montes públicos de Andalucía:</b> REDIAM, Junta de Andalucía (WMS).</p>
             <p class="ldt"><b>Fotos a pie de camino:</b> Panoramax (fotos de sus autores, con su licencia) y
-            Mapillary (© Mapillary, CC BY-SA). Street View se abre en Google Maps.</p>
+            Mapillary (© Mapillary, CC BY-SA). Street View: imágenes y mapa de cobertura © Google (Maps Embed API, Street View metadata y Map Tiles API).</p>
             <p class="ldt"><b>Relieve 3D:</b> Terrain Tiles (Mapzen / AWS Open Data).</p>
             <p class="ldt"><b>Cálculo de rutas:</b> OSRM (servidor público de FOSSGIS) y BRouter (brouter.de) · datos © colaboradores de OpenStreetMap.</p>
             <p class="ldt"><b>Mapa:</b> MapLibre GL JS (BSD).</p>
@@ -470,7 +481,7 @@ body.layout .movable *{pointer-events:none}
 </div>
 <div id="live" hidden aria-live="off"></div>
 <div id="fotoCard" hidden aria-live="polite">
-  <div class="foto-img"><img id="fotoImg" alt="Foto del camino más cercana al punto marcado"><span id="fotoVacia" hidden>Sin fotos abiertas a menos de 50 m de este punto</span></div>
+  <div class="foto-img"><img id="fotoImg" alt="Foto del camino más cercana al punto marcado"><iframe id="fotoGsv" hidden title="Street View de Google en el punto marcado" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe><span id="fotoVacia" hidden>Sin fotos a menos de 50 m de este punto</span></div>
   <p class="foto-meta" id="fotoMeta"></p>
   <div class="row">
     <button class="btn" id="fotoPrev" type="button" aria-label="Foto anterior">‹</button>
@@ -517,7 +528,7 @@ const WMT = /\.vercel\.app$/.test(location.hostname) ? location.origin + '/wmt' 
 const CAT = /\.vercel\.app$/.test(location.hostname) ? location.origin + '/catastro' : 'https://ovc.catastro.meh.es';
 // Servicios WMS de la REDIAM (Junta de Andalucía), también a través de Vercel
 const RED = /\.vercel\.app$/.test(location.hostname) ? location.origin + '/rediam' : 'https://www.juntadeandalucia.es/medioambiente/mapwms';
-const prefs = Object.assign({ exag: 1.5, labels: true, profile: true, alpha: 86, route: 'bike', seglen: 'auto', basemap: 'sat', follow: true, arrows: true, arrowStep: 'auto', playAlpha: 86, ovMtb: false, ovHike: false, ovLite: false, cyclosmAlpha: 100, ovNames: true, ovEdif: true, ovCat: false, catAlpha: 80, ovVvpp: false, ovMontes: false, ovCatRuta: true, ovPano: false, ovMly: false, mlyToken: '' },
+const prefs = Object.assign({ exag: 1.5, labels: true, profile: true, alpha: 86, route: 'bike', seglen: 'auto', basemap: 'sat', follow: true, arrows: true, arrowStep: 'auto', playAlpha: 86, ovMtb: false, ovHike: false, ovLite: false, cyclosmAlpha: 100, ovNames: true, ovEdif: true, ovCat: false, catAlpha: 80, ovVvpp: false, ovMontes: false, ovCatRuta: true, ovPano: false, ovMly: false, mlyToken: '', ovGsv: false, gKey: '' },
   (() => { try { return JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch (e) { return {}; } })());
 function savePrefs() { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (e) {} }
 
@@ -1049,6 +1060,8 @@ async function analyze() {
   // Línea paralela con el Catastro (verde: dominio público · rojo: parcela particular). Va en segundo
   // plano: son consultas a un servicio externo y no deben retrasar el dibujo de la ruta.
   catastroLinea().catch(() => {});
+  // Street View de Google a lo largo de la ruta (verde: hay imágenes · rojo: no)
+  if (prefs.ovGsv) comprobarStreetViewRuta().catch(() => {});
   return true;
 }
 
@@ -1095,6 +1108,7 @@ function clearTrack() {
   // El reborde del Catastro es del recorrido: si se borra el recorrido, se borra también. Si no, al
   // darle a «Borrar» quedaba el color puesto sobre un trazado que ya no existe.
   limpiarCatastro();
+  if (typeof GSV !== 'undefined') { GSV.gen++; GSV.muestras = null; if (map.getSource('gsvRuta')) map.getSource('gsvRuta').setData(empty); }
   PLAY.x = 0; showPlayer();
   clearLabels();
   $('stats').innerHTML = '';
@@ -1374,7 +1388,7 @@ function clearSelection() { S.sel = null; hoverOut(); if (PUNTO_TRACK) PUNTO_TRA
 // mostrar fuera de Google Maps; se ofrece un enlace que abre Street View en el punto, mirando al rumbo.
 const PANO_API = 'https://api.panoramax.xyz/api';
 const FOTOS = { lista: [], idx: 0, ll: null, rumbo: 0, pedido: 0, ultimo: null, ultimoT: 0 };
-const fotosActivas = () => prefs.ovPano || (prefs.ovMly && !!prefs.mlyToken);
+const fotosActivas = () => prefs.ovGsv || prefs.ovPano || (prefs.ovMly && !!prefs.mlyToken);
 function enlaceStreetView(lat, lon, rumbo) {
   return `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat.toFixed(6)},${lon.toFixed(6)}` +
     (Number.isFinite(rumbo) ? `&heading=${Math.round(((rumbo % 360) + 360) % 360)}` : '');
@@ -1413,13 +1427,15 @@ async function fotosMapillary(ll, radio) {
 // Fotos a menos de `radio` metros, de la más cercana a la más lejana. Si una fuente falla, se usan las demás.
 async function fotosCerca(ll, radio = 50) {
   const tareas = [];
+  if (prefs.ovGsv) tareas.push(fotosGoogle(ll, radio));
   if (prefs.ovPano) tareas.push(fotosPanoramax(ll, radio));
   if (prefs.ovMly && prefs.mlyToken) tareas.push(fotosMapillary(ll, radio));
   const res = await Promise.allSettled(tareas);
   const fallos = res.filter(x => x.status === 'rejected').map(x => String(x.reason && x.reason.message || x.reason));
   const lista = res.filter(x => x.status === 'fulfilled').flatMap(x => x.value);
   for (const f of lista) f.dist = haversine({ lat: ll.lat, lon: ll.lng }, f);
-  return { lista: lista.filter(f => f.dist <= radio).sort((a, b) => a.dist - b.dist), fallos };
+  // Street View de Google va siempre primero (es una panorámica que se puede girar); el resto, por distancia
+  return { lista: lista.filter(f => f.dist <= radio).sort((a, b) => (a.gsv ? 0 : 1) - (b.gsv ? 0 : 1) || a.dist - b.dist), fallos };
 }
 function pintarFoto() {
   const f = FOTOS.lista[FOTOS.idx], card = $('fotoCard');
@@ -1428,14 +1444,24 @@ function pintarFoto() {
   $('fotoSV').href = enlaceStreetView(ll.lat, ll.lng, FOTOS.rumbo);
   const varias = FOTOS.lista.length > 1;
   $('fotoPrev').hidden = $('fotoNext').hidden = !varias;
+  card.classList.toggle('google', !!(f && f.gsv));
+  if (!f || !f.gsv) { $('fotoGsv').hidden = true; if ($('fotoGsv').src) $('fotoGsv').src = 'about:blank'; }
   if (!f) {
     $('fotoImg').hidden = true; $('fotoVacia').hidden = false;
     $('fotoAbrir').hidden = true;
-    $('fotoMeta').textContent = FOTOS.error || 'Puedes verlo igualmente en Street View, si Google tiene imágenes aquí.';
+    $('fotoMeta').textContent = FOTOS.error || (prefs.ovGsv ? 'Google no tiene Street View a menos de 50 m de este punto.' : 'Puedes verlo igualmente en Street View, si Google tiene imágenes aquí.');
     return;
   }
-  $('fotoImg').hidden = false; $('fotoVacia').hidden = true; $('fotoAbrir').hidden = false;
-  $('fotoImg').src = f.img;
+  $('fotoVacia').hidden = true; $('fotoAbrir').hidden = false;
+  if (f.gsv) {
+    // Panorámica de Google incrustada (Maps Embed API, sin coste), mirando hacia donde va la ruta
+    $('fotoImg').hidden = true; $('fotoGsv').hidden = false;
+    const url = urlEmbedStreetView(f, FOTOS.rumbo);
+    if ($('fotoGsv').src !== url) $('fotoGsv').src = url;
+  } else {
+    $('fotoImg').hidden = false;
+    $('fotoImg').src = f.img;
+  }
   $('fotoAbrir').href = f.ver;
   const fecha = f.fecha ? new Date(f.fecha).toLocaleDateString('es-ES', { year: 'numeric', month: 'short' }) : '';
   $('fotoMeta').textContent = `${f.fuente} · a ${Math.round(f.dist)} m${fecha ? ' · ' + fecha : ''}` +
@@ -1534,6 +1560,197 @@ $('mlyToken').addEventListener('change', e => {
 });
 syncFotoControles();
 applyFotoLayers();
+
+/* ---------- Street View de Google (como en Cuídate) ---------- */
+// 1) Capa con las calles y caminos que tienen Street View (Map Tiles API, mapa de Google con layerStreetview,
+//    solo si la clave la tiene activada). 2) Siempre: la ruta se comprueba cada 150 m con los metadatos de
+//    Street View (gratis) y se marca debajo del track en verde donde hay imágenes y en rojo donde no.
+// 3) Al tocar el track o el perfil, la ficha enseña la panorámica de Google (Maps Embed API, gratis).
+const GKEY_CUIDATE = 'AIzaSyCRUHWhUniocBX1hxOZRxADKTJy7bidV8o';   // clave de Cuídate; restringida en Google a sus webs
+const GMT_SESION = 'visor_gmt_sess_v1';
+const claveGoogle = () => (prefs.gKey || '').trim() || GKEY_CUIDATE;
+var GSV = { cache: new Map(), gen: 0, muestras: null, denegada: '', resumen: '', avisoTiles: false };
+function urlEmbedStreetView(f, rumbo) {
+  const h = Number.isFinite(rumbo) ? Math.round(((rumbo % 360) + 360) % 360) : 0;
+  return 'https://www.google.com/maps/embed/v1/streetview?key=' + encodeURIComponent(claveGoogle()) +
+    (f.pano ? '&pano=' + encodeURIComponent(f.pano) : `&location=${f.lat.toFixed(6)},${f.lon.toFixed(6)}`) +
+    `&heading=${h}&pitch=0&fov=90&language=es`;
+}
+// Metadatos de Street View en un punto: { estado: 'si' | 'no', pano, lat, lon, fecha }. Lanza un error con
+// el motivo si Google rechaza la clave o se ha llegado al límite.
+async function metadatosStreetView(lat, lon, radio = 40) {
+  const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+  const to = ctl ? setTimeout(() => ctl.abort(), 6000) : 0;
+  try {
+    const r = await fetch(`https://maps.googleapis.com/maps/api/streetview/metadata?location=${lat.toFixed(6)},${lon.toFixed(6)}` +
+      `&radius=${radio}&source=outdoor&key=${encodeURIComponent(claveGoogle())}`, ctl ? { signal: ctl.signal } : undefined);
+    const j = await r.json();
+    if (j.status === 'OK') {
+      const c = j.location || {};
+      return { estado: 'si', pano: j.pano_id || '', lat: Number.isFinite(+c.lat) ? +c.lat : lat, lon: Number.isFinite(+c.lng) ? +c.lng : lon, fecha: j.date || null };
+    }
+    if (j.status === 'ZERO_RESULTS' || j.status === 'NOT_FOUND') return { estado: 'no' };
+    if (j.status === 'OVER_QUERY_LIMIT' || j.status === 'OVER_DAILY_LIMIT') throw new Error('Street View ha llegado a su límite de hoy');
+    if (j.status === 'REQUEST_DENIED') throw new Error('Google no admite la clave en esta web (añade visor-pendientes-3d.vercel.app/* a la clave)');
+    throw new Error('Street View: ' + (j.status || r.status));
+  } finally { if (to) clearTimeout(to); }
+}
+async function fotosGoogle(ll, radio) {
+  const m = await metadatosStreetView(ll.lat, ll.lng, Math.min(50, radio));
+  if (m.estado !== 'si') return [];
+  return [{ fuente: 'Google Street View', gsv: true, id: m.pano || `${m.lat},${m.lon}`, pano: m.pano, lat: m.lat, lon: m.lon,
+    fecha: m.fecha, ver: enlaceStreetView(m.lat, m.lon, FOTOS.rumbo) }];
+}
+// Puntos de la ruta que se comprueban: cada 150 m (o más separados en rutas largas, como mucho 300)
+function muestrasStreetView(pts) {
+  if (!pts || pts.length < 2) return [];
+  const tot = pts[pts.length - 1].d || 0, paso = Math.max(150, tot / 300);
+  const n = Math.max(1, Math.round(tot / paso)) + 1, S0 = [];
+  let j = 0;
+  for (let k = 0; k < n; k++) {
+    const d = Math.min(tot, k * paso);
+    while (j < pts.length - 2 && pts[j + 1].d < d) j++;
+    S0.push({ d, lat: pts[j].lat, lon: pts[j].lon, ok: null });
+  }
+  S0.paso = paso;
+  return S0;
+}
+// Tramos de la ruta (líneas) en verde o rojo según la muestra más cercana, y el resumen en texto
+function tramosStreetView(pts, M) {
+  const feats = [];
+  let cur = null;
+  for (let i = 0; i < pts.length; i++) {
+    const m = M[Math.min(M.length - 1, Math.round(pts[i].d / M.paso))];
+    const v = m ? m.ok : null;
+    const c = [pts[i].lon, pts[i].lat];
+    if (!cur || cur.v !== v) {
+      if (cur && cur.coords.length > 1) feats.push(cur);
+      cur = { v, coords: cur ? [cur.coords[cur.coords.length - 1], c] : [c] };
+    } else cur.coords.push(c);
+  }
+  if (cur && cur.coords.length > 1) feats.push(cur);
+  const hechas = M.filter(x => x.ok !== null), si = hechas.filter(x => x.ok).length;
+  let huecos = 0;
+  for (let i = 0; i < M.length; i++) if (M[i].ok === false && (i === 0 || M[i - 1].ok !== false)) huecos++;
+  return {
+    geojson: { type: 'FeatureCollection', features: feats.filter(f => f.v !== null).map(f => ({ type: 'Feature',
+      properties: { color: f.v ? '#30d158' : '#ff3b30' }, geometry: { type: 'LineString', coordinates: f.coords } })) },
+    pct: hechas.length ? Math.round(si / hechas.length * 100) : 0, huecos, hechas: hechas.length
+  };
+}
+function pintarStreetViewRuta(final) {
+  if (!S.pts || !GSV.muestras || !map.getSource('gsvRuta')) return;
+  const t = tramosStreetView(S.pts, GSV.muestras), M = GSV.muestras;
+  map.getSource('gsvRuta').setData(t.geojson);
+  GSV.resumen = `📷 Street View: ${final ? '' : '⏳ ' + Math.round(t.hechas / M.length * 100) + ' % comprobado · '}` +
+    `${t.pct} % del recorrido con imágenes` +
+    (final && t.huecos ? ` · ${t.huecos} ${t.huecos === 1 ? 'tramo sin imágenes' : 'tramos sin imágenes'} (en rojo)` : '');
+  $('gsvInfo').textContent = GSV.resumen;
+  if (final) setStatus(GSV.resumen);
+}
+async function comprobarStreetViewRuta() {
+  const gen = ++GSV.gen;
+  if (map.getSource('gsvRuta')) map.getSource('gsvRuta').setData(empty);
+  GSV.muestras = null;
+  if (!prefs.ovGsv || !S.pts || S.pts.length < 2) { $('gsvInfo').textContent = ''; return; }
+  const M = GSV.muestras = muestrasStreetView(S.pts), cola = M.slice();
+  GSV.denegada = '';
+  let hechas = 0;
+  const trabajador = async () => {
+    while (cola.length && !GSV.denegada) {
+      if (gen !== GSV.gen) return;
+      const it = cola.shift(), ck = it.lat.toFixed(4) + ',' + it.lon.toFixed(4);
+      if (GSV.cache.has(ck)) it.ok = GSV.cache.get(ck);
+      else {
+        try { it.ok = (await metadatosStreetView(it.lat, it.lon)).estado === 'si'; GSV.cache.set(ck, it.ok); }
+        catch (e) { if (/clave|límite/.test(e.message)) GSV.denegada = e.message; }
+      }
+      if (++hechas % 8 === 0 && gen === GSV.gen) pintarStreetViewRuta(false);
+    }
+  };
+  await Promise.all([0, 1, 2, 3, 4, 5].map(trabajador));
+  if (gen !== GSV.gen) return;
+  if (GSV.denegada) {
+    map.getSource('gsvRuta') && map.getSource('gsvRuta').setData(empty);
+    $('gsvInfo').textContent = '📷 ' + GSV.denegada;
+    setStatus('Street View: ' + GSV.denegada, true);
+    return;
+  }
+  pintarStreetViewRuta(true);
+}
+// Sesión de Map Tiles API (dura unos días; se guarda para no pedirla cada vez)
+async function sesionMapTiles(clave) {
+  try {
+    const c = JSON.parse(localStorage.getItem(GMT_SESION) || 'null');
+    if (c && c.k === clave.slice(-8) && c.s && Number(c.exp) * 1000 > Date.now() + 3600000) return c.s;
+  } catch (e) {}
+  try {
+    const r = await fetch('https://tile.googleapis.com/v1/createSession?key=' + encodeURIComponent(clave), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mapType: 'roadmap', language: 'es-ES', region: 'ES', layerTypes: ['layerStreetview'], overlay: true })
+    });
+    const j = await r.json().catch(() => null);
+    if (!r.ok || !j || !j.session) return '';
+    try { localStorage.setItem(GMT_SESION, JSON.stringify({ k: clave.slice(-8), s: j.session, exp: Number(j.expiry) || Math.floor(Date.now() / 1000) + 86400 })); } catch (e) {}
+    return j.session;
+  } catch (e) { return ''; }
+}
+function quitarCapaGsv() {
+  try {
+    if (map.getLayer('gsv-tiles')) map.removeLayer('gsv-tiles');
+    if (map.getSource('gsv')) map.removeSource('gsv');
+  } catch (e) {}
+}
+async function applyGsv() {
+  await mapReady;
+  if (!map.getSource('gsvRuta')) {
+    map.addSource('gsvRuta', { type: 'geojson', data: empty });
+    // Banda ancha bajo el track: el color de la pendiente sigue mandando, esto solo la rodea
+    map.addLayer({ id: 'gsvRuta', type: 'line', source: 'gsvRuta', layout: { 'line-cap': 'round', 'line-join': 'round', visibility: 'none' },
+      paint: { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 7, 13, 11, 16, 16], 'line-opacity': 0.7 } },
+      map.getLayer('catastroFranja') ? 'catastroFranja' : (map.getLayer('route-casing') ? 'route-casing' : undefined));
+  }
+  map.setLayoutProperty('gsvRuta', 'visibility', prefs.ovGsv ? 'visible' : 'none');
+  if (!prefs.ovGsv) { quitarCapaGsv(); GSV.gen++; $('gsvInfo').textContent = ''; return; }
+  if (!map.getSource('gsv')) {
+    const clave = claveGoogle(), sesion = await sesionMapTiles(clave);
+    if (!prefs.ovGsv || map.getSource('gsv')) return;
+    if (sesion) {
+      map.addSource('gsv', { type: 'raster', tileSize: 256, maxzoom: 19,
+        tiles: [`https://tile.googleapis.com/v1/2dtiles/{z}/{x}/{y}?session=${encodeURIComponent(sesion)}&key=${encodeURIComponent(clave)}`],
+        attribution: 'Street View © Google' });
+      map.addLayer({ id: 'gsv-tiles', type: 'raster', source: 'gsv', paint: { 'raster-opacity': 0.95 } }, 'gsvRuta');
+    } else if (!GSV.avisoTiles) {
+      GSV.avisoTiles = true;
+      setStatus('📷 Para ver en el mapa las calles con Street View, la clave de Google necesita «Map Tiles API». Mientras, la ruta se marca en verde donde hay imágenes.');
+    }
+  }
+}
+function syncGsvControles() {
+  $('ovGsv').checked = prefs.ovGsv;
+  $('gKey').value = prefs.gKey || '';
+  $('gKeyRow').hidden = !prefs.ovGsv;
+}
+$('ovGsv').addEventListener('change', async e => {
+  prefs.ovGsv = e.target.checked; savePrefs(); syncGsvControles();
+  await applyGsv();
+  if (!fotosActivas()) $('fotoCard').hidden = true;
+  if (prefs.ovGsv) {
+    setStatus('📷 Street View: la ruta se marca en verde donde hay imágenes. Toca el track o el perfil para verlas.');
+    comprobarStreetViewRuta();
+  }
+});
+$('gKey').addEventListener('change', e => {
+  const t = e.target.value.trim();
+  if (t === (prefs.gKey || '')) return;
+  prefs.gKey = t; savePrefs();
+  try { localStorage.removeItem(GMT_SESION); } catch (err) {}
+  GSV.cache.clear(); GSV.avisoTiles = false;
+  quitarCapaGsv();
+  applyGsv().then(comprobarStreetViewRuta);
+});
+syncGsvControles();
+applyGsv().then(() => { if (prefs.ovGsv && S.pts) comprobarStreetViewRuta(); });
 
 /* ---------- Toque sobre el track: se señala en el perfil ---------- */
 function initToqueTrack() {

@@ -76,3 +76,52 @@ await test('FV5', 'Ficha de fotos: sin resultados avisa y deja el enlace a Stree
   eq(a.FOTOS.lista.length, 0, 'la respuesta vieja (con fotos) no se ha aplicado');
   assert(String(app.el('fotoSV').href).includes('viewpoint=38.000000,-4.000000&heading=10'), 'Street View apunta al punto nuevo: ' + app.el('fotoSV').href);
 });
+
+// Street View de Google (como en Cuídate)
+const gsvOK = () => resp({ status: 'OK', pano_id: 'PANO1', location: { lat: P0.lat + 0.0001, lng: P0.lng }, date: '2023-05' });
+
+await test('FV6', 'Street View de Google: la panorámica va la primera, con la clave de Cuídate por defecto', async () => {
+  const pedidas = [];
+  const app = loadApp({ fetchImpl: u => { const s = String(u); pedidas.push(s); return /streetview\/metadata/.test(s) ? gsvOK() : panoOK(); } });
+  const a = app.api();
+  Object.assign(a.prefs, { ovGsv: true, ovPano: true, gKey: '' });
+  eq(a.fotosActivas(), true, 'Street View solo ya cuenta como activa');
+  const { lista } = await a.fotosCerca(P0, 50);
+  eq(lista[0].fuente, 'Google Street View', 'Google primero aunque Panoramax esté más cerca');
+  eq(lista[0].pano, 'PANO1', 'lleva el id de la panorámica');
+  assert(pedidas.some(u => u.includes('key=' + encodeURIComponent(a.GKEY_CUIDATE))), 'usa la clave de Cuídate');
+  const url = a.urlEmbedStreetView(lista[0], -90);
+  assert(url.startsWith('https://www.google.com/maps/embed/v1/streetview?key=') && url.includes('&pano=PANO1') && url.includes('&heading=270'), url);
+  a.prefs.gKey = ' MIA ';
+  eq(a.claveGoogle(), 'MIA', 'la clave propia manda');
+});
+
+await test('FV7', 'Street View de Google: sin imágenes no hay ficha de Google; clave rechazada se explica', async () => {
+  let r = resp({ status: 'ZERO_RESULTS' });
+  const app = loadApp({ fetchImpl: () => r });
+  const a = app.api();
+  Object.assign(a.prefs, { ovGsv: true, ovPano: false });
+  eq((await a.fotosCerca(P0, 50)).lista.length, 0, 'ZERO_RESULTS → sin fotos');
+  r = resp({ status: 'REQUEST_DENIED', error_message: 'API key not authorized' });
+  const { fallos } = await a.fotosCerca(P0, 50);
+  assert(/visor-pendientes-3d\.vercel\.app/.test(fallos[0]), 'dice qué web añadir a la clave: ' + fallos[0]);
+});
+
+await test('FV8', 'Street View en la ruta: muestras cada 150 m y tramos verde/rojo con su resumen', async () => {
+  const a = loadApp().api();
+  const pts = [];
+  for (let i = 0; i <= 100; i++) pts.push({ d: i * 30, lat: P0.lat + i * 0.00027, lon: P0.lng });   // 3 km
+  const M = a.muestrasStreetView(pts);
+  eq(M.length, 21, '3000 m / 150 m + 1 muestras');
+  M.forEach((m, i) => { m.ok = !(i >= 8 && i <= 11); });             // hueco de ~600 m sin imágenes
+  const t = a.tramosStreetView(pts, M);
+  eq(t.huecos, 1, 'un tramo sin imágenes');
+  eq(t.pct, Math.round(17 / 21 * 100), 'porcentaje con imágenes');
+  eq(t.geojson.features.map(f => f.properties.color).join(','), '#30d158,#ff3b30,#30d158', 'verde, rojo, verde');
+  // Los tramos se tocan: el final de uno es el principio del siguiente
+  const f = t.geojson.features;
+  eq(JSON.stringify(f[0].geometry.coordinates.at(-1)), JSON.stringify(f[1].geometry.coordinates[0]), 'sin hueco entre tramos');
+  // Ruta muy larga: como mucho ~300 consultas
+  const largo = [{ d: 0, lat: 0, lon: 0 }, { d: 200000, lat: 1, lon: 0 }];
+  assert(a.muestrasStreetView(largo).length <= 302, 'tope de muestras en rutas largas');
+});
