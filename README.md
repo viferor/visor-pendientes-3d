@@ -47,6 +47,8 @@ un punto y guardar el mapa de una ruta para usarla sin cobertura.
   imágenes cambian solas según el punto y la velocidad de la reproducción, fundiéndose una con otra.
   Usa el visor de Maps JavaScript API: el giro, la inclinación y el zoom que elijas con el dedo se mantienen
   en las imágenes siguientes (⬆ De frente lo deshace). Si ese visor no carga, usa el incrustado con ↶ ↷ − ＋.
+  ‹ › pasan a mano a la imagen anterior o siguiente del track (paran la reproducción y llevan el punto allí).
+- Tocar o arrastrar el perfil durante la reproducción salta a ese punto y sigue reproduciendo.
 - **Fotos a pie de camino**: cobertura de **Panoramax** (azul, sin clave) y **Mapillary** (verde, con un
   token de cliente gratuito que pone el usuario). Al tocar el track o el perfil, una ficha movible
   muestra la foto más cercana (prefiere las que miran en el sentido de la marcha), permite pasar a las

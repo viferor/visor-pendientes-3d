@@ -197,6 +197,10 @@ body.sv-full #profile{z-index:3}
 #svfBadge{position:absolute;left:50%;transform:translateX(-50%);top:calc(12px + var(--safe-area-inset-top, env(safe-area-inset-top,0px)));z-index:1;
   background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 10px;font-size:12.5px;pointer-events:none}
 #svfCerrar{font-size:20px !important}
+.svf-paso{position:absolute;top:calc((100% - var(--profile-h) - var(--safe-area-inset-bottom, env(safe-area-inset-bottom,0px))) / 2);transform:translateY(-50%);z-index:1;
+  width:44px;height:64px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:#eef3ee;font-size:30px;line-height:1;cursor:pointer}
+#svfAnt{left:10px}
+#svfSig{right:10px}
 #svBtn{flex:none;background:rgba(255,255,255,.06);border:1px solid var(--line);color:inherit;border-radius:8px;padding:4px 8px;cursor:pointer;font-size:16px}
 #svBtn.on{background:var(--paint);color:#111}
 #playerCerrar{flex:none;background:none;border:0;color:var(--muted);font-size:22px;line-height:1;padding:2px 4px;cursor:pointer}
@@ -503,6 +507,8 @@ body.layout .movable *{pointer-events:none}
   <div class="svf-capa frente" id="svfA"></div>
   <div class="svf-capa" id="svfB"></div>
   <span id="svfBadge" hidden></span>
+  <button type="button" class="svf-paso" id="svfAnt" aria-label="Imagen anterior" title="Imagen anterior">‹</button>
+  <button type="button" class="svf-paso" id="svfSig" aria-label="Imagen siguiente" title="Imagen siguiente">›</button>
   <div id="svfBotones">
     <span id="svfGiros" hidden>
       <button type="button" id="svfIzq" aria-label="Girar a la izquierda">↶</button>
@@ -1920,14 +1926,14 @@ function svfMostrarEn(k, m, rumbo) {
     fr.src = url;
   });
 }
-async function svfCargar(d, dir, forzar) {
+async function svfCargar(d, dir, forzar, mDada) {
   if (!S.pts) return;
   const i = idxAt(d), p = S.pts[i];
   SVF.busy = true;
   const n = ++SVF.carga, t0 = Date.now();
   try {
-    let m = null;
-    try { m = await metadatosStreetView(p.lat, p.lon, 40); }
+    let m = mDada || null;
+    try { if (!m) m = await metadatosStreetView(p.lat, p.lon, 40); }
     catch (e) { if (n === SVF.carga) svfBadge(e.message); return; }
     if (n !== SVF.carga || !SVF.on) return;
     SVF.ultimoD = d;
@@ -1942,7 +1948,7 @@ async function svfCargar(d, dir, forzar) {
     if (ok) SVF.vistoOk = true;
     SVF.ignorarHasta = Date.now() + 800;
     svfCapa(atras).classList.add('frente'); svfCapa(SVF.frente).classList.remove('frente');
-    SVF.frente = atras;
+    SVF.frente = atras; SVF.dFrente = d;
     SVF.lat = SVF.lat * 0.7 + Math.min(5, (Date.now() - t0) / 1000) * 0.3;
   } finally {
     if (n === SVF.carga) { SVF.busy = false; SVF.ultimoT = Date.now(); }
@@ -1967,6 +1973,37 @@ function svfIr(i) {
   if (!SVF.on || !S.pts || i == null || !SVF.modo) return;
   SVF.ultimoD = null; SVF.prevD = null; SVF.v = 0;
   svfCargar(S.pts[i].d, PLAY.speed < 0 ? -1 : 1, true);
+}
+// Imagen anterior o siguiente a mano: se para la reproducción, se busca a lo largo del track la primera
+// panorámica distinta de la que se ve (cada 8 m, hasta 300 m) y el punto de la reproducción pasa allí,
+// así al darle otra vez a ▶ sigue desde esa imagen.
+async function svfManual(sentido) {
+  if (!SVF.on || !S.pts || !SVF.modo || SVF.buscando) return;
+  if (PLAY.on) pausePlay();
+  const total = S.pts[S.pts.length - 1].d;
+  const base = SVF.dFrente != null ? SVF.dFrente : S.pts[S.sel != null ? S.sel : 0].d;
+  SVF.buscando = true; SVF.carga++;   // anula cualquier carga automática en curso
+  svfBadge(sentido > 0 ? 'Buscando la imagen siguiente…' : 'Buscando la imagen anterior…');
+  try {
+    for (let k = 1; k <= 38; k++) {
+      const d = base + sentido * k * 8;
+      if (d < 0 || d > total) break;
+      const p = S.pts[idxAt(d)];
+      let m;
+      try { m = await metadatosStreetView(p.lat, p.lon, 20); } catch (e) { svfBadge(e.message); return; }
+      if (!SVF.on) return;
+      if (m.estado === 'si' && m.pano && m.pano !== SVF.pano) {
+        const i = idxAt(d);
+        S.sel = i; PLAY.x = axisOf(S.pts[i]);
+        $('playProgress').value = PLAY.x / playAxis() * 1000;
+        drawMarker(i);
+        SVF.busy = false;
+        await svfCargar(d, PLAY.speed < 0 ? -1 : 1, true, m);
+        return;
+      }
+    }
+    svfBadge(sentido > 0 ? 'No hay más imágenes por delante (300 m)' : 'No hay más imágenes por detrás (300 m)');
+  } finally { SVF.buscando = false; }
 }
 // Giro y zoom con botones (sobre todo para el visor incrustado, que no deja leer el dedo)
 function svfAjustar(dOff, dZoom) {
@@ -2014,6 +2051,8 @@ function svfCerrar() {
 }
 $('svBtn').addEventListener('click', () => SVF.on ? svfCerrar() : svfAbrir());
 $('svfCerrar').addEventListener('click', svfCerrar);
+$('svfAnt').addEventListener('click', () => svfManual(-1));
+$('svfSig').addEventListener('click', () => svfManual(1));
 $('svfIzq').addEventListener('click', () => svfAjustar(-30, 0));
 $('svfDer').addEventListener('click', () => svfAjustar(30, 0));
 $('svfMas').addEventListener('click', () => svfAjustar(0, 0.5));
@@ -2081,6 +2120,7 @@ function selectAt(clientX, quick) {
   S.sel = idxFromX(clientX);
   drawMarker(S.sel);
   if (S.pts) { PLAY.x = axisOf(S.pts[S.sel]); $('playProgress').value = PLAY.x / playAxis() * 1000; }
+  if (PLAY.on) { PLAY.brg = null; return; }   // reproduciendo: la cámara la mueve la propia reproducción
   flyToIdx(S.sel, quick);
 }
 over.addEventListener('pointerdown', e => {
@@ -2099,7 +2139,7 @@ over.addEventListener('pointermove', e => {
 const endDrag = e => {
   const era = dragging;
   dragging = false; try { over.releasePointerCapture(e.pointerId); } catch (err) {}
-  if (era && !PLAY.on && S.sel != null && SVF.on) svfIr(S.sel);
+  if (era && S.sel != null && SVF.on) svfIr(S.sel);   // también reproduciendo: Street View salta allí
   else if (era && !PLAY.on && S.sel != null && fotosActivas()) mostrarFotosTrack(S.sel);
 };
 over.addEventListener('pointerup', endDrag);
@@ -2690,7 +2730,7 @@ $('playProgress').addEventListener('input', e => {
 // inclinación NO la pausan: se pueden cambiar mientras se reproduce y la vista se mantiene así.
 for (const ev of ['dragstart', 'rotatestart'])
   map.on(ev, e => { if (PLAY.on && e.originalEvent) pausePlay(); });
-over.addEventListener('pointerdown', () => { if (PLAY.on) pausePlay(); }, true);
+// Tocar o arrastrar el perfil durante la reproducción no la para: salta a ese punto y sigue desde allí.
 
 /* ---------- Cámara ---------- */
 // Encuadre en curso: si el usuario toca el mapa antes de que termine, se repite sin animación.

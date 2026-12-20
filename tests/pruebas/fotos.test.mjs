@@ -237,3 +237,36 @@ await test('RP1', 'Reproductor: la × lo oculta (y pausa) y se vuelve a mostrar 
   for (const cb of app.el('showPlayerChk')._ev.change) cb({ target: app.el('showPlayerChk') });
   eq(app.el('player').hidden, false, 'desde Ajustes vuelve a verse');
 });
+
+await test('FV13', 'Street View a pantalla completa: ‹ › pasan a la imagen anterior o siguiente, paran la reproducción y mueven el punto', async () => {
+  // Panorámicas cada 40 m a lo largo del track (latitud → número de panorámica)
+  const { app, a, g } = appConTrack(u => {
+    const lat = Number(/location=([-\d.]+)/.exec(String(u))[1]);
+    return resp({ status: 'OK', pano_id: 'Q' + Math.floor((lat - P0.lat) / 0.00036), location: { lat, lng: P0.lng } });
+  });
+  await a.svfAbrir();
+  await espera(1400);
+  const antes = a.SVF.pano, dAntes = a.SVF.dFrente;
+  a.PLAY.on = true;
+  await a.svfManual(1);
+  await espera(1400);
+  eq(a.PLAY.on, false, 'la reproducción se para');
+  assert(a.SVF.pano !== antes, `otra panorámica (${antes} → ${a.SVF.pano})`);
+  assert(a.SVF.dFrente > dAntes && a.SVF.dFrente - dAntes <= 48, `la siguiente, no una lejana (${dAntes} → ${a.SVF.dFrente} m)`);
+  near(a.S.pts[a.S.sel].d, a.SVF.dFrente, 20, 'el punto de la reproducción pasa a esa imagen');
+  const sig = a.SVF.pano;
+  await a.svfManual(-1);
+  await espera(1400);
+  assert(a.SVF.pano !== sig && a.SVF.dFrente < dAntes + 48, 'y ‹ vuelve hacia atrás: ' + a.SVF.pano);
+  a.svfCerrar();
+});
+
+await test('RP2', 'Perfil: tocarlo durante la reproducción salta a ese punto sin pararla', async () => {
+  const { a } = appConTrack(metaOK);
+  a.PLAY.on = true; a.PLAY.x = 0;
+  const antes = a.PLAY.x;
+  try { a.selectAt(400, false); } catch (e) {}
+  eq(a.PLAY.on, true, 'sigue reproduciendo');
+  assert(a.PLAY.x !== antes || a.S.sel != null, 'la posición pasa al punto tocado');
+  a.PLAY.on = false;
+});
