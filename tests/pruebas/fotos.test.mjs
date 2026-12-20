@@ -288,3 +288,31 @@ await test('FV14', 'Toque en el mapa: lejos del track enseña la imagen de ese p
   eq(a.FOTOS.ll.lng, ll.lng, 'la ficha es del punto tocado, no del track');
   eq(a.FOTOS.lista[0].fuente, 'Google Street View', 'con la panorámica de Google');
 });
+
+await test('FV15', 'Ficha de fotos: con varias fuentes salen botones para elegir y llevan a la primera de cada una', async () => {
+  const app = loadApp({ fetchImpl: u => { const s = String(u); return /streetview\/metadata/.test(s) ? gsvOK() : /panoramax/.test(s) ? panoOK() : mlyOK(); } });
+  const a = app.api();
+  Object.assign(a.prefs, { ovGsv: true, ovPano: true, ovMly: true, mlyToken: 'MLY|x' });
+  await a.mostrarFotos(P0, NaN);
+  const html = app.el('fotoFuentes').innerHTML;
+  eq(app.el('fotoFuentes').hidden, false, 'se ven los botones');
+  assert(/Google · 1/.test(html) && /Panoramax · 1/.test(html) && /Mapillary · 1/.test(html), html);
+  a.FOTOS.idx = a.FOTOS.lista.findIndex(f => f.fuente === 'Mapillary'); a.pintarFoto();
+  assert(/data-fuente="Mapillary" class="on"/.test(app.el('fotoFuentes').innerHTML), 'marca la fuente que se ve');
+});
+
+await test('AJ1', 'Copia de ajustes: guarda token y clave, y al leerla rechaza archivos que no son suyos', async () => {
+  const a = loadApp().api();
+  Object.assign(a.prefs, { mlyToken: 'MLY|abc', gKey: 'MIA', ovGsv: true, exag: 2 });
+  const copia = JSON.parse(JSON.stringify(a.copiaAjustes()));
+  eq(copia.app, 'pendientes3d-ajustes', 'identifica la app');
+  const leidas = a.leerCopiaAjustes(JSON.stringify(copia));
+  eq(leidas.mlyToken, 'MLY|abc', 'token de Mapillary');
+  eq(leidas.gKey, 'MIA', 'clave de Google');
+  eq(leidas.exag, 2, 'y el resto de ajustes');
+  let msg = '';
+  try { a.leerCopiaAjustes('{"app":"otra","prefs":{}}'); } catch (e) { msg = e.message; }
+  assert(/no es una copia de ajustes de Pendientes 3D/.test(msg), msg);
+  try { a.leerCopiaAjustes('no es json'); } catch (e) { msg = e.message; }
+  assert(/no es una copia de ajustes válida/.test(msg), msg);
+});

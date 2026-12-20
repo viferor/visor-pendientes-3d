@@ -206,6 +206,9 @@ body.sv-full #profile{z-index:3}
 #svBtn.on{background:var(--paint);color:#111}
 #playerCerrar{flex:none;background:none;border:0;color:var(--muted);font-size:22px;line-height:1;padding:2px 4px;cursor:pointer}
 #fotoCard #fotoVacia{color:var(--muted);font-size:12.5px;padding:12px;text-align:center}
+#fotoFuentes{display:flex;gap:5px;flex-wrap:wrap}
+#fotoFuentes button{flex:1;min-width:0;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--muted);border-radius:6px;padding:4px 6px;font:600 11.5px var(--body);cursor:pointer;white-space:nowrap}
+#fotoFuentes button.on{background:var(--paint);color:#111;border-color:transparent}
 #fotoCard .foto-meta{margin:0;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 #fotoCard .row{flex-wrap:nowrap}
 #fotoCard .btn{padding:7px 8px;font-size:13px;text-decoration:none;flex:1}
@@ -423,6 +426,16 @@ body.layout .movable *{pointer-events:none}
         </div>
         <label class="check"><input type="checkbox" id="showProfile" checked> Mostrar perfil de altitud</label>
         <label class="check"><input type="checkbox" id="showPlayerChk" checked> Mostrar el reproductor del track</label>
+        <div class="stack" id="copiaAjustes">
+          <p class="hint"><b>Copia de seguridad de los ajustes</b> (capas, colocación de los controles, token de Mapillary,
+          clave de Google…), para pasarlos a otro dispositivo o recuperarlos tras reinstalar. El archivo lleva el token y
+          la clave tal cual: guárdalo en un sitio tuyo.</p>
+          <div class="row">
+            <button class="btn" id="ajustesGuardar" type="button">Guardar copia</button>
+            <button class="btn" id="ajustesRestaurar" type="button">Restaurar copia</button>
+          </div>
+          <input id="ajustesArchivo" type="file" accept=".json,application/json" hidden>
+        </div>
         <label class="check" id="followRow"><input type="checkbox" id="followProfile" checked> Llevar la vista al punto marcado en el perfil</label>
         <div class="stack">
           <label for="playAlpha">Fondo de los cuadros al reproducir</label>
@@ -524,6 +537,7 @@ body.layout .movable *{pointer-events:none}
 <div id="live" hidden aria-live="off"></div>
 <div id="fotoCard" hidden aria-live="polite">
   <div class="foto-img"><img id="fotoImg" alt="Foto del camino más cercana al punto marcado"><iframe id="fotoGsv" hidden title="Street View de Google en el punto marcado" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe><span id="fotoVacia" hidden>Sin fotos a menos de 50 m de este punto</span></div>
+  <div id="fotoFuentes" hidden></div>
   <p class="foto-meta" id="fotoMeta"></p>
   <div class="row">
     <button class="btn" id="fotoPrev" type="button" aria-label="Foto anterior">‹</button>
@@ -1480,8 +1494,26 @@ async function fotosCerca(ll, radio = 50) {
   // Street View de Google va siempre primero (es una panorámica que se puede girar); el resto, por distancia
   return { lista: lista.filter(f => f.dist <= radio).sort((a, b) => (a.gsv ? 0 : 1) - (b.gsv ? 0 : 1) || a.dist - b.dist), fallos };
 }
+// Botones para elegir la fuente (Google, Panoramax, Mapillary) cuando en el punto hay de varias
+const NOMBRE_CORTO = { 'Google Street View': 'Google', Panoramax: 'Panoramax', Mapillary: 'Mapillary' };
+function pintarFuentes() {
+  const box = $('fotoFuentes'), fuentes = [];
+  for (const f of FOTOS.lista) if (!fuentes.includes(f.fuente)) fuentes.push(f.fuente);
+  box.hidden = fuentes.length < 2;
+  if (box.hidden) { box.innerHTML = ''; return; }
+  const actual = FOTOS.lista[FOTOS.idx] && FOTOS.lista[FOTOS.idx].fuente;
+  box.innerHTML = fuentes.map(fu => `<button type="button" data-fuente="${fu}" class="${fu === actual ? 'on' : ''}">` +
+    `${NOMBRE_CORTO[fu] || fu} · ${FOTOS.lista.filter(x => x.fuente === fu).length}</button>`).join('');
+}
+$('fotoFuentes').addEventListener('click', e => {
+  const b = e.target && e.target.closest ? e.target.closest('button') : null;
+  if (!b) return;
+  const i = FOTOS.lista.findIndex(x => x.fuente === b.dataset.fuente);
+  if (i >= 0) { FOTOS.idx = i; pintarFoto(); }
+});
 function pintarFoto() {
   const f = FOTOS.lista[FOTOS.idx], card = $('fotoCard');
+  pintarFuentes();
   card.hidden = false;
   const ll = FOTOS.ll;
   $('fotoSV').href = enlaceStreetView(ll.lat, ll.lng, FOTOS.rumbo);
@@ -3241,6 +3273,56 @@ $('exportGpx').addEventListener('click', async () => {
   a.href = url; a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
   setStatus(`Descargado ${f.name} (${S.pts.length.toLocaleString('es-ES')} puntos).`);
+});
+/* ---------- Copia de seguridad de los ajustes ---------- */
+// Un archivo .json con todas las preferencias (prefs). No lleva los mapas guardados sin conexión ni las
+// sesiones temporales de Google, que se rehacen solas.
+const COPIA_APP = 'pendientes3d-ajustes';
+function copiaAjustes() {
+  return { app: COPIA_APP, version: 1, fecha: new Date().toISOString(), prefs: JSON.parse(JSON.stringify(prefs)) };
+}
+// Devuelve las preferencias del archivo o lanza un error que se puede enseñar
+function leerCopiaAjustes(texto) {
+  let j;
+  try { j = JSON.parse(texto); } catch (e) { throw new Error('El archivo no es una copia de ajustes válida.'); }
+  if (!j || j.app !== COPIA_APP || !j.prefs || typeof j.prefs !== 'object' || Array.isArray(j.prefs))
+    throw new Error('Este archivo no es una copia de ajustes de Pendientes 3D.');
+  const limpio = {};
+  for (const [k, v] of Object.entries(j.prefs)) if (/^[\w.-]{1,40}$/.test(k) && v !== undefined) limpio[k] = v;
+  return limpio;
+}
+$('ajustesGuardar').addEventListener('click', async () => {
+  const nombre = `pendientes3d-ajustes-${new Date().toISOString().slice(0, 10)}.json`;
+  const f = new File([JSON.stringify(copiaAjustes(), null, 2)], nombre, { type: 'application/json' });
+  if (NATIVE) {
+    try {
+      try { const FS = plugin('Filesystem'); const st = await FS.checkPermissions(); if (st.publicStorage !== 'granted') await FS.requestPermissions(); } catch (e) {}
+      await nativeWrite(f, 'DOCUMENTS');
+      setStatus(`Copia de los ajustes guardada en Documentos/Pendientes3D/${nombre}`);
+    } catch (e) {
+      try { const uri = await nativeWrite(f, 'CACHE'); await plugin('Share').share({ title: nombre, files: [uri], dialogTitle: 'Guardar la copia de ajustes en…' }); }
+      catch (e2) { if (!/cancel/i.test(String(e2 && e2.message))) setStatus('No se pudo guardar la copia de los ajustes.', true); }
+    }
+    return;
+  }
+  const url = URL.createObjectURL(f), a = document.createElement('a');
+  a.href = url; a.download = nombre; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  setStatus(`Copia de los ajustes descargada: ${nombre}`);
+});
+$('ajustesRestaurar').addEventListener('click', () => { $('ajustesArchivo').value = ''; $('ajustesArchivo').click(); });
+$('ajustesArchivo').addEventListener('change', async e => {
+  const f = e.target.files && e.target.files[0];
+  if (!f) return;
+  try {
+    const nuevas = leerCopiaAjustes(await f.text());
+    for (const k of Object.keys(prefs)) delete prefs[k];
+    Object.assign(prefs, nuevas);
+    savePrefs();
+    try { localStorage.removeItem(GMT_SESION); } catch (err) {}
+    setStatus('Ajustes restaurados. Recargando…');
+    setTimeout(() => location.reload(), 600);   // se recarga para aplicarlo todo de una vez
+  } catch (err) { setStatus(err.message, true); }
 });
 $('shareGpx').addEventListener('click', async () => {
   if (!S.pts) return;

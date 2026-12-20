@@ -51,6 +51,9 @@ un punto y guardar el mapa de una ruta para usarla sin cobertura.
 - Tocar o arrastrar el perfil durante la reproducción salta a ese punto y sigue reproduciendo.
 - Con Street View o fotos activados, tocar el mapa lejos del track (a más de 30 px) enseña la imagen de ese
   punto (Street View primero, mirando hacia donde mira el mapa) con un punto azul; cerca del track, marca el track.
+- Ficha de fotos: con imágenes de varias fuentes en el punto, botones Google / Panoramax / Mapillary para elegir.
+- Ajustes → Copia de seguridad de los ajustes: guarda y restaura un .json con todas las preferencias (incluidos
+  el token de Mapillary y la clave de Google) para otro dispositivo o tras reinstalar.
 - **Fotos a pie de camino**: cobertura de **Panoramax** (azul, sin clave) y **Mapillary** (verde, con un
   token de cliente gratuito que pone el usuario). Al tocar el track o el perfil, una ficha movible
   muestra la foto más cercana (prefiere las que miran en el sentido de la marcha), permite pasar a las
