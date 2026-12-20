@@ -316,3 +316,25 @@ await test('AJ1', 'Copia de ajustes: guarda token y clave, y al leerla rechaza a
   try { a.leerCopiaAjustes('no es json'); } catch (e) { msg = e.message; }
   assert(/no es una copia de ajustes válida/.test(msg), msg);
 });
+
+await test('FV16', 'Visor de fotos: ⇄ pone la imagen a pantalla completa y el mapa en recuadro, y vuelve; el tamaño se recuerda', async () => {
+  const app = loadApp({ fetchImpl: () => gsvOK() });
+  const a = app.api();
+  a.prefs.ovGsv = true;
+  await a.mostrarFotos(P0, 0);
+  let redim = 0; app.mapStub.resize = () => { redim++; };
+  app.el('fotoInvertir').click();
+  const body = app.sandbox.document.body;
+  eq(body.classList.contains('foto-grande'), true, 'imagen grande');
+  eq(app.el('fotoInvertir').getAttribute('aria-pressed'), 'true', 'el botón queda marcado');
+  await new Promise(r => setTimeout(r, 10));
+  assert(redim > 0, 'se avisa al mapa de su nuevo tamaño');
+  app.el('fotoInvertir').click();
+  eq(body.classList.contains('foto-grande'), false, 'vuelve el mapa a pantalla completa');
+  app.el('fotoInvertir').click();
+  app.el('fotoCerrar').click();
+  eq(body.classList.contains('foto-grande'), false, 'al cerrar la ficha también vuelve');
+  a.prefs.fotoTam = { w: 420, h: 260 }; a.aplicarTamFoto();
+  eq(app.el('fotoCard').style.width, '420px', 'ancho guardado');
+  eq(app.el('fotoCard').classList.contains('con-tam'), true, 'alto propio en lugar de 4:3');
+});

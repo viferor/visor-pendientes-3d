@@ -212,7 +212,22 @@ body.sv-full #profile{z-index:3}
 #fotoCard .foto-meta{margin:0;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 #fotoCard .row{flex-wrap:nowrap}
 #fotoCard .btn{padding:7px 8px;font-size:13px;text-decoration:none;flex:1}
-#fotoCard #fotoPrev, #fotoCard #fotoNext, #fotoCard #fotoCerrar{flex:none;width:34px}
+#fotoCard #fotoPrev, #fotoCard #fotoNext, #fotoCard #fotoCerrar, #fotoCard #fotoInvertir{flex:none;width:34px}
+#fotoCard #fotoInvertir[aria-pressed="true"]{background:var(--paint);color:#111}
+/* Asa para cambiar el tamaño del visor (esquina de arriba a la derecha) */
+#fotoTam{position:absolute;top:-11px;right:-11px;z-index:2;width:30px;height:30px;border-radius:50%;border:1px solid var(--line);
+  background:var(--panel-solid);color:#eef3ee;font-size:15px;line-height:1;cursor:nesw-resize;touch-action:none;padding:0}
+#fotoCard.con-tam .foto-img{aspect-ratio:auto}
+/* Imagen a pantalla completa y el mapa en un recuadro */
+body.foto-grande #fotoCard{left:0 !important;right:0 !important;top:0 !important;transform:none !important;width:auto !important;
+  bottom:calc(var(--profile-h) + var(--safe-area-inset-bottom, env(safe-area-inset-bottom,0px))) !important;border-radius:0;z-index:2;
+  padding:calc(8px + var(--safe-area-inset-top, env(safe-area-inset-top,0px))) 8px 8px}
+body.foto-grande #fotoCard .foto-img{flex:1;aspect-ratio:auto;height:auto !important;min-height:0}
+body.foto-grande #fotoTam{display:none}
+body.foto-grande #map{inset:auto;left:12px;top:calc(12px + var(--safe-area-inset-top, env(safe-area-inset-top,0px)));
+  width:min(42%, 380px);height:min(32%, 300px);z-index:3;border-radius:10px;overflow:hidden;border:2px solid rgba(255,255,255,.7);
+  box-shadow:0 4px 16px rgba(0,0,0,.6)}
+body.foto-grande #profile{z-index:3}
 #mlyToken{width:100%;font-size:12.5px}
 /* Al reproducir no hace falta el título del panel */
 body.playing #panel h1{display:none}
@@ -536,6 +551,7 @@ body.layout .movable *{pointer-events:none}
 </div>
 <div id="live" hidden aria-live="off"></div>
 <div id="fotoCard" hidden aria-live="polite">
+  <button type="button" id="fotoTam" aria-label="Cambiar el tamaño del visor" title="Arrastra para cambiar el tamaño · doble toque: tamaño normal">⤢</button>
   <div class="foto-img"><img id="fotoImg" alt="Foto del camino más cercana al punto marcado"><iframe id="fotoGsv" hidden title="Street View de Google en el punto marcado" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe><span id="fotoVacia" hidden>Sin fotos a menos de 50 m de este punto</span></div>
   <div id="fotoFuentes" hidden></div>
   <p class="foto-meta" id="fotoMeta"></p>
@@ -544,6 +560,7 @@ body.layout .movable *{pointer-events:none}
     <button class="btn" id="fotoNext" type="button" aria-label="Foto siguiente">›</button>
     <a class="btn" id="fotoAbrir" target="_blank" rel="noopener">Ampliar</a>
     <a class="btn primary" id="fotoSV" target="_blank" rel="noopener" title="Abre Google Maps en este punto">Street View</a>
+    <button class="btn" id="fotoInvertir" type="button" aria-pressed="false" aria-label="Imagen a pantalla completa y mapa en recuadro" title="Imagen a pantalla completa y mapa en recuadro">⇄</button>
     <button class="btn" id="fotoCerrar" type="button" aria-label="Cerrar">×</button>
   </div>
 </div>
@@ -1575,7 +1592,64 @@ function mostrarFotosTrack(i, opciones) {
 }
 $('fotoPrev').addEventListener('click', () => { if (FOTOS.lista.length) { FOTOS.idx = (FOTOS.idx - 1 + FOTOS.lista.length) % FOTOS.lista.length; pintarFoto(); } });
 $('fotoNext').addEventListener('click', () => { if (FOTOS.lista.length) { FOTOS.idx = (FOTOS.idx + 1) % FOTOS.lista.length; pintarFoto(); } });
-$('fotoCerrar').addEventListener('click', () => { $('fotoCard').hidden = true; FOTOS.pedido++; if (PUNTO_FOTO) PUNTO_FOTO.remove(); });
+$('fotoCerrar').addEventListener('click', () => { fotoGrande(false); $('fotoCard').hidden = true; FOTOS.pedido++; if (PUNTO_FOTO) PUNTO_FOTO.remove(); });
+// ⇄ Invertir: la imagen pasa a ocupar la pantalla y el mapa queda en un recuadro (y al revés)
+function fotoGrande(on) {
+  const antes = document.body.classList.contains('foto-grande');
+  if (antes === !!on) return;
+  document.body.classList.toggle('foto-grande', !!on);
+  $('fotoInvertir').setAttribute('aria-pressed', on ? 'true' : 'false');
+  $('fotoInvertir').title = on ? 'Mapa a pantalla completa y la imagen en su recuadro' : 'Imagen a pantalla completa y mapa en recuadro';
+  // El mapa cambia de tamaño: se le avisa y se centra en el punto de la imagen
+  requestAnimationFrame(() => {
+    try { map.resize(); } catch (e) {}
+    if (FOTOS.ll) try { map.jumpTo({ center: [FOTOS.ll.lng, FOTOS.ll.lat] }); } catch (e) {}
+    if (!on) placeMovable(MOVABLE.find(m => m.key === 'foto') || { el: $('fotoCard'), key: 'foto' });
+  });
+}
+$('fotoInvertir').addEventListener('click', () => fotoGrande(!document.body.classList.contains('foto-grande')));
+// Tamaño del visor: arrastrando el asa ⤢ (más ancho hacia la derecha, más alto hacia arriba). Se recuerda.
+function aplicarTamFoto() {
+  const t = prefs.fotoTam, card = $('fotoCard'), img = card.querySelector('.foto-img');
+  card.classList.toggle('con-tam', !!t);
+  card.style.width = t ? Math.min(t.w, window.innerWidth - 16) + 'px' : '';
+  if (img) img.style.height = t ? Math.min(t.h, window.innerHeight * 0.85) + 'px' : '';
+}
+(() => {
+  const asa = $('fotoTam'), card = $('fotoCard');
+  let ini = null, ultimoToque = 0;
+  asa.addEventListener('pointerdown', e => {
+    if (document.body.classList.contains('foto-grande')) return;
+    e.preventDefault(); e.stopPropagation();
+    const ahora = Date.now();
+    if (ahora - ultimoToque < 350) { delete prefs.fotoTam; savePrefs(); aplicarTamFoto(); ultimoToque = 0; return; }
+    ultimoToque = ahora;
+    const r = card.getBoundingClientRect(), ri = card.querySelector('.foto-img').getBoundingClientRect();
+    ini = { x: e.clientX, y: e.clientY, w: r.width, h: ri.height, abajo: r.bottom, arriba: !!card.style.top && card.style.top !== 'auto' };
+    try { asa.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  asa.addEventListener('pointermove', e => {
+    if (!ini) return;
+    e.preventDefault();
+    const w = Math.round(Math.max(200, Math.min(window.innerWidth - 16, ini.w + (e.clientX - ini.x))));
+    const h = Math.round(Math.max(110, Math.min(window.innerHeight * 0.85, ini.h - (e.clientY - ini.y))));
+    prefs.fotoTam = { w, h };
+    aplicarTamFoto();
+    // Si el visor está colocado desde arriba, se mantiene su borde de abajo donde estaba (crece hacia arriba)
+    if (ini.arriba) card.style.top = Math.max(4, ini.abajo - card.getBoundingClientRect().height) + 'px';
+  });
+  const fin = () => {
+    if (!ini) return;
+    if (ini.arriba && prefs.layout && prefs.layout.foto) prefs.layout.foto.y = parseFloat(card.style.top) / window.innerHeight;
+    ini = null; savePrefs();
+  };
+  asa.addEventListener('pointerup', fin);
+  asa.addEventListener('pointercancel', fin);
+  addEventListener('resize', aplicarTamFoto);
+  aplicarTamFoto();
+  // Si la ficha se oculta por cualquier motivo (capas apagadas, track borrado…), el mapa vuelve a pantalla completa
+  try { new MutationObserver(() => { if (card.hidden) fotoGrande(false); }).observe(card, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) {}
+})();
 
 // Capas de cobertura
 async function urlTeselasPanoramax() {
@@ -2058,6 +2132,7 @@ async function svfAbrir() {
   $('svFull').hidden = false;
   document.body.classList.add('sv-full');
   $('svBtn').classList.add('on'); $('svBtn').setAttribute('aria-pressed', 'true');
+  fotoGrande(false);
   $('fotoCard').hidden = true;
   svfBotonFrente();
   svfBadge('Cargando Street View…');
