@@ -125,3 +125,33 @@ await test('FV8', 'Street View en la ruta: muestras cada 150 m y tramos verde/ro
   const largo = [{ d: 0, lat: 0, lon: 0 }, { d: 200000, lat: 1, lon: 0 }];
   assert(a.muestrasStreetView(largo).length <= 302, 'tope de muestras en rutas largas');
 });
+
+await test('FV9', 'Street View a pantalla completa: el siguiente punto depende de la velocidad y no repite sitio', async () => {
+  const a = loadApp().api();
+  eq(a.svfObjetivo(1000, 10, 1, null, 1.5, 5000), 1015, 'a 10 m/s y 1,5 s de carga pide 15 m por delante');
+  eq(a.svfObjetivo(1000, 800, 1, 900, 1.5, 5000), 2200, 'a 120x salta lo que se avanza mientras carga');
+  eq(a.svfObjetivo(1000, 2, 1, 1000, 1.5, 5000), null, 'despacio: espera a estar 12 m más allá de la última');
+  eq(a.svfObjetivo(1000, 10, -1, null, 1.5, 5000), 985, 'marcha atrás pide hacia atrás');
+  eq(a.svfObjetivo(200, 10, 1, 3000, 1.5, 5000), 215, 'tras saltar atrás con la barra, sigue desde el punto nuevo');
+  eq(a.svfObjetivo(4990, 50, 1, null, 1.5, 5000), 5000, 'no pasa del final');
+});
+
+await test('FV10', 'Street View a pantalla completa: abre en el punto, salta lo que no tiene imágenes y se cierra limpio', async () => {
+  let st = 'OK';
+  const pedidas = [];
+  const app = loadApp({ fetchImpl: u => { pedidas.push(String(u)); return resp(st === 'OK' ? { status: 'OK', pano_id: 'P' + pedidas.length, location: { lat: P0.lat, lng: P0.lng } } : { status: st }); } });
+  const a = app.api();
+  if (!a.S.pts) { a.S.pts = []; for (let i = 0; i <= 50; i++) a.S.pts.push({ d: i * 20, lat: P0.lat + i * 0.00018, lon: P0.lng, e: 100 }); }
+  a.S.sel = 10;
+  a.svfAbrir();
+  eq(app.el('svFull').hidden, false, 'se ve a pantalla completa');
+  await new Promise(r => setTimeout(r, 20));
+  assert(pedidas.some(u => /streetview\/metadata/.test(u)), 'consulta los metadatos del punto');
+  st = 'ZERO_RESULTS';
+  a.svfIr(30);
+  await new Promise(r => setTimeout(r, 20));
+  eq(app.el('svfBadge').textContent, 'Sin Street View en este tramo', 'avisa del tramo sin imágenes');
+  a.svfCerrar();
+  eq(app.el('svFull').hidden, true, 'se cierra');
+  eq(a.SVF.on, false, 'y deja de pedir imágenes');
+});

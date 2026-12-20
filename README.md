@@ -43,6 +43,8 @@ un punto y guardar el mapa de una ruta para usarla sin cobertura.
 - **Street View de Google** (como en Cuídate): calles con imágenes en azul (Map Tiles API), la ruta rodeada
   de verde donde hay Street View y de rojo donde no (se comprueba cada 150 m, con el % del recorrido), y la
   panorámica de Google en la ficha al tocar el track o el perfil, mirando hacia donde va la ruta.
+- **Street View a pantalla completa** (botón 📷 del reproductor): la zona del mapa pasa a ser Street View y las
+  imágenes cambian solas según el punto y la velocidad de la reproducción, fundiéndose una con otra.
 - **Fotos a pie de camino**: cobertura de **Panoramax** (azul, sin clave) y **Mapillary** (verde, con un
   token de cliente gratuito que pone el usuario). Al tocar el track o el perfil, una ficha movible
   muestra la foto más cercana (prefiere las que miran en el sentido de la marcha), permite pasar a las
