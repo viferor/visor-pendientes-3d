@@ -338,3 +338,15 @@ await test('FV16', 'Visor de fotos: ⇄ pone la imagen a pantalla completa y el 
   eq(app.el('fotoCard').style.width, '420px', 'ancho guardado');
   eq(app.el('fotoCard').classList.contains('con-tam'), true, 'alto propio en lugar de 4:3');
 });
+
+await test('FV17', 'Visor de fotos: el asa ✥ lo mueve y la posición se guarda', async () => {
+  const app = loadApp();
+  const a = app.api();
+  const grip = app.el('fotoGrip');
+  const ev = (x, y) => ({ clientX: x, clientY: y, pointerId: 1, preventDefault() {}, stopPropagation() {} });
+  for (const cb of grip._ev.pointerdown) cb(ev(10, 10));
+  for (const cb of grip._ev.pointermove) cb(ev(410, 210));
+  for (const cb of grip._ev.pointerup) cb(ev(410, 210));
+  assert(a.prefs.layout.foto, 'se guarda la posición del visor');
+  near(a.prefs.layout.foto.x * 1280, 400, 2, 'se ha movido a la derecha');
+});

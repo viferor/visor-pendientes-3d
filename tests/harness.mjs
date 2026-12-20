@@ -473,7 +473,7 @@ export function loadApp({ fetchImpl, imageMode, AndroidGpx } = {}) {
     Image: windowStub.Image, MutationObserver: windowStub.MutationObserver, Math, JSON, Date, Promise, Object, Array, String, Number,
     isFinite, isNaN, parseFloat, parseInt, encodeURIComponent, decodeURIComponent, navigator_: undefined,
     Uint8ClampedArray, Uint8Array, Int32Array, Float64Array, Map, Set, WeakMap, Error, TypeError, RangeError,
-    getComputedStyle: () => ({ display: 'block' })
+    getComputedStyle: () => ({ display: 'block' }), innerWidth: 1280, innerHeight: 800
   };
   sandbox.globalThis = sandbox;
   sandbox.window.navigator = windowStub.navigator;

@@ -218,6 +218,11 @@ body.sv-full #profile{z-index:3}
 #fotoTam{position:absolute;top:-11px;right:-11px;z-index:2;width:30px;height:30px;border-radius:50%;border:1px solid var(--line);
   background:var(--panel-solid);color:#eef3ee;font-size:15px;line-height:1;cursor:nesw-resize;touch-action:none;padding:0}
 #fotoCard.con-tam .foto-img{aspect-ratio:auto}
+/* Asa para mover el visor (esquina de arriba a la izquierda) */
+#fotoGrip{position:absolute;top:-11px;left:-11px;z-index:2;width:30px;height:30px;border-radius:50%;border:1px solid var(--line);
+  background:var(--panel-solid);color:#eef3ee;font-size:16px;line-height:1;cursor:grab;touch-action:none;padding:0}
+#fotoGrip:active{cursor:grabbing}
+body.foto-grande #fotoGrip{display:none}
 /* Imagen a pantalla completa y el mapa en un recuadro */
 body.foto-grande #fotoCard{left:0 !important;right:0 !important;top:0 !important;transform:none !important;width:auto !important;
   bottom:calc(var(--profile-h) + var(--safe-area-inset-bottom, env(safe-area-inset-bottom,0px))) !important;border-radius:0;z-index:2;
@@ -551,6 +556,7 @@ body.layout .movable *{pointer-events:none}
 </div>
 <div id="live" hidden aria-live="off"></div>
 <div id="fotoCard" hidden aria-live="polite">
+  <button type="button" id="fotoGrip" aria-label="Mover el visor" title="Arrastra para mover el visor · doble toque: volver a su sitio">✥</button>
   <button type="button" id="fotoTam" aria-label="Cambiar el tamaño del visor" title="Arrastra para cambiar el tamaño · doble toque: tamaño normal">⤢</button>
   <div class="foto-img"><img id="fotoImg" alt="Foto del camino más cercana al punto marcado"><iframe id="fotoGsv" hidden title="Street View de Google en el punto marcado" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe><span id="fotoVacia" hidden>Sin fotos a menos de 50 m de este punto</span></div>
   <div id="fotoFuentes" hidden></div>
@@ -2824,6 +2830,7 @@ function makeDraggable(el, handle, key) {
 }
 makeDraggable($('player'), $('playerGrip'), 'player');
 makeDraggable($('live'), $('live'), 'live');
+makeDraggable($('fotoCard'), $('fotoGrip'), 'foto');
 mapReady.then(() => {
   makeMovable($('panel'), 'panel', true);
   makeMovable(document.querySelector('.maplibregl-ctrl-top-right'), 'mapButtons');
