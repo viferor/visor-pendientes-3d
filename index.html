@@ -193,6 +193,7 @@ body.freehand #map .maplibregl-canvas-container, body.freehand #map canvas{touch
   border:1px solid var(--line);background:var(--panel);color:var(--ink, #eef3ee);font-size:20px;cursor:pointer}
 #svBtn{flex:none;background:rgba(255,255,255,.06);border:1px solid var(--line);color:inherit;border-radius:8px;padding:4px 8px;cursor:pointer;font-size:16px}
 #svBtn.on{background:var(--paint);color:#111}
+#playerCerrar{flex:none;background:none;border:0;color:var(--muted);font-size:22px;line-height:1;padding:2px 4px;cursor:pointer}
 #fotoCard #fotoVacia{color:var(--muted);font-size:12.5px;padding:12px;text-align:center}
 #fotoCard .foto-meta{margin:0;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 #fotoCard .row{flex-wrap:nowrap}
@@ -410,6 +411,7 @@ body.layout .movable *{pointer-events:none}
           </select>
         </div>
         <label class="check"><input type="checkbox" id="showProfile" checked> Mostrar perfil de altitud</label>
+        <label class="check"><input type="checkbox" id="showPlayerChk" checked> Mostrar el reproductor del track</label>
         <label class="check" id="followRow"><input type="checkbox" id="followProfile" checked> Llevar la vista al punto marcado en el perfil</label>
         <div class="stack">
           <label for="playAlpha">Fondo de los cuadros al reproducir</label>
@@ -474,6 +476,7 @@ body.layout .movable *{pointer-events:none}
     <button type="button" id="playBtn" aria-label="Reproducir">▶</button>
     <input type="range" id="playProgress" min="0" max="1000" value="0" aria-label="Posición en la ruta">
     <button type="button" id="svBtn" aria-pressed="false" title="Street View a pantalla completa, siguiendo la reproducción">📷</button>
+    <button type="button" id="playerCerrar" aria-label="Cerrar el reproductor" title="Cerrar el reproductor (se vuelve a abrir en Ajustes)">×</button>
   </div>
   <div class="prow">
     <span class="sp-end" aria-hidden="true">◀◀</span>
@@ -545,7 +548,7 @@ const WMT = /\.vercel\.app$/.test(location.hostname) ? location.origin + '/wmt' 
 const CAT = /\.vercel\.app$/.test(location.hostname) ? location.origin + '/catastro' : 'https://ovc.catastro.meh.es';
 // Servicios WMS de la REDIAM (Junta de Andalucía), también a través de Vercel
 const RED = /\.vercel\.app$/.test(location.hostname) ? location.origin + '/rediam' : 'https://www.juntadeandalucia.es/medioambiente/mapwms';
-const prefs = Object.assign({ exag: 1.5, labels: true, profile: true, alpha: 86, route: 'bike', seglen: 'auto', basemap: 'sat', follow: true, arrows: true, arrowStep: 'auto', playAlpha: 86, ovMtb: false, ovHike: false, ovLite: false, cyclosmAlpha: 100, ovNames: true, ovEdif: true, ovCat: false, catAlpha: 80, ovVvpp: false, ovMontes: false, ovCatRuta: true, ovPano: false, ovMly: false, mlyToken: '', ovGsv: false, gKey: '' },
+const prefs = Object.assign({ exag: 1.5, labels: true, profile: true, alpha: 86, route: 'bike', seglen: 'auto', basemap: 'sat', follow: true, arrows: true, arrowStep: 'auto', playAlpha: 86, ovMtb: false, ovHike: false, ovLite: false, cyclosmAlpha: 100, ovNames: true, ovEdif: true, ovCat: false, catAlpha: 80, ovVvpp: false, ovMontes: false, ovCatRuta: true, ovPano: false, ovMly: false, mlyToken: '', ovGsv: false, gKey: '', player: true },
   (() => { try { return JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch (e) { return {}; } })());
 function savePrefs() { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (e) {} }
 
@@ -2366,12 +2369,22 @@ function pausePlay(ended) {
   updateLabels();
 }
 function showPlayer() {
-  const ok = !!S.pts && !D.active;
+  const ok = !!S.pts && !D.active && prefs.player !== false;
   $('player').hidden = !ok;
   $('player').dataset.shown = ok ? '1' : '0';
   if (!ok) { if (PLAY.on) pausePlay(); $('live').hidden = true; }
 }
 $('playBtn').addEventListener('click', () => PLAY.on ? pausePlay() : startPlay());
+// Cerrar el reproductor: se para la reproducción y se oculta hasta volver a activarlo en Ajustes
+function setReproductorVisible(v) {
+  prefs.player = v; savePrefs();
+  $('showPlayerChk').checked = v;
+  showPlayer();
+  if (!v) setStatus('Reproductor cerrado. Para volver a verlo: Ajustes → «Mostrar el reproductor del track».');
+}
+$('playerCerrar').addEventListener('click', () => setReproductorVisible(false));
+$('showPlayerChk').addEventListener('change', e => setReproductorVisible(e.target.checked));
+$('showPlayerChk').checked = prefs.player !== false;
 // Deslizador de velocidad: centro = 1x real; a la derecha, hasta 60x; a la izquierda, marcha atrás
 // hasta 60x. Los extremos del deslizador pasan a 90x y 120x, y los botones de al lado los fijan
 // directamente (con PLAY.speed fijo, el deslizador no manda hasta que se vuelve a tocar).

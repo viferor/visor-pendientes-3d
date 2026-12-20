@@ -155,3 +155,18 @@ await test('FV10', 'Street View a pantalla completa: abre en el punto, salta lo 
   eq(app.el('svFull').hidden, true, 'se cierra');
   eq(a.SVF.on, false, 'y deja de pedir imágenes');
 });
+
+await test('RP1', 'Reproductor: la × lo oculta (y pausa) y se vuelve a mostrar desde Ajustes', async () => {
+  const app = loadApp();
+  const a = app.api();
+  a.S.pts = [{ d: 0, lat: P0.lat, lon: P0.lng, e: 1 }, { d: 100, lat: P0.lat + 0.001, lon: P0.lng, e: 2 }];
+  a.prefs.player = true; a.showPlayer();
+  eq(app.el('player').hidden, false, 'visible con track');
+  app.el('playerCerrar').click();
+  eq(app.el('player').hidden, true, 'la × lo oculta');
+  eq(a.prefs.player, false, 'y se recuerda');
+  eq(app.el('showPlayerChk').checked, false, 'la casilla de Ajustes queda desmarcada');
+  app.el('showPlayerChk').checked = true;
+  for (const cb of app.el('showPlayerChk')._ev.change) cb({ target: app.el('showPlayerChk') });
+  eq(app.el('player').hidden, false, 'desde Ajustes vuelve a verse');
+});
