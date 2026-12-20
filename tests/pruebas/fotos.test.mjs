@@ -136,24 +136,91 @@ await test('FV9', 'Street View a pantalla completa: el siguiente punto depende d
   eq(a.svfObjetivo(4990, 50, 1, null, 1.5, 5000), 5000, 'no pasa del final');
 });
 
-await test('FV10', 'Street View a pantalla completa: abre en el punto, salta lo que no tiene imágenes y se cierra limpio', async () => {
-  let st = 'OK';
-  const pedidas = [];
-  const app = loadApp({ fetchImpl: u => { pedidas.push(String(u)); return resp(st === 'OK' ? { status: 'OK', pano_id: 'P' + pedidas.length, location: { lat: P0.lat, lng: P0.lng } } : { status: st }); } });
+// Google Maps simulado: visores de Street View que guardan lo que se les pide
+function googleFalso() {
+  const visores = [];
+  class SVP {
+    constructor(el, o) { this.el = el; this.o = o; this.ev = {}; this.pov = { heading: 0, pitch: 0 }; this.zoom = 1; visores.push(this); }
+    addListener(t, cb) { (this.ev[t] = this.ev[t] || []).push(cb); return { t, cb, v: this }; }
+    fire(t) { for (const cb of (this.ev[t] || []).slice()) cb(); }
+    setPano(p) { this.pano = p; setTimeout(() => this.fire('status_changed'), 5); }
+    setPosition(p) { this.pos = p; setTimeout(() => this.fire('status_changed'), 5); }
+    getStatus() { return 'OK'; }
+    setPov(p) { this.pov = p; this.fire('pov_changed'); }
+    getPov() { return this.pov; }
+    setZoom(z) { this.zoom = z; this.fire('zoom_changed'); }
+    getZoom() { return this.zoom; }
+  }
+  return { visores, maps: { StreetViewPanorama: SVP, event: { removeListener(l) { const a = l.v.ev[l.t]; a.splice(a.indexOf(l.cb), 1); } } } };
+}
+function appConTrack(fetchImpl, conGoogle = true) {
+  const app = loadApp({ fetchImpl });
+  const g = conGoogle ? googleFalso() : null;
+  if (g) { app.sandbox.google = g; app.sandbox.window.google = g; }
   const a = app.api();
-  if (!a.S.pts) { a.S.pts = []; for (let i = 0; i <= 50; i++) a.S.pts.push({ d: i * 20, lat: P0.lat + i * 0.00018, lon: P0.lng, e: 100 }); }
+  a.S.pts = [];
+  for (let i = 0; i <= 50; i++) a.S.pts.push({ d: i * 20, lat: P0.lat + i * 0.00018, lon: P0.lng, e: 100 });   // hacia el norte
   a.S.sel = 10;
-  a.svfAbrir();
+  return { app, a, g };
+}
+const espera = ms => new Promise(r => setTimeout(r, ms));
+let nPano = 0;
+const metaOK = () => resp({ status: 'OK', pano_id: 'P' + (++nPano), location: { lat: P0.lat, lng: P0.lng } });
+
+await test('FV10', 'Street View a pantalla completa: abre con el visor de Google, salta lo que no tiene imágenes y se cierra limpio', async () => {
+  let st = 'OK';
+  const { app, a, g } = appConTrack(() => st === 'OK' ? metaOK() : resp({ status: st }));
+  await a.svfAbrir();
   eq(app.el('svFull').hidden, false, 'se ve a pantalla completa');
-  await new Promise(r => setTimeout(r, 20));
-  assert(pedidas.some(u => /streetview\/metadata/.test(u)), 'consulta los metadatos del punto');
+  eq(a.SVF.modo, 'js', 'usa el visor de Maps JavaScript API');
+  eq(g.visores.length, 2, 'dos visores (el de delante y el que carga la siguiente)');
+  await espera(1400);
+  assert(g.visores.some(v => /^P/.test(v.pano || '')), 'carga la panorámica del punto');
   st = 'ZERO_RESULTS';
   a.svfIr(30);
-  await new Promise(r => setTimeout(r, 20));
+  await espera(30);
   eq(app.el('svfBadge').textContent, 'Sin Street View en este tramo', 'avisa del tramo sin imágenes');
   a.svfCerrar();
   eq(app.el('svFull').hidden, true, 'se cierra');
   eq(a.SVF.on, false, 'y deja de pedir imágenes');
+});
+
+await test('FV11', 'Street View a pantalla completa: el giro y el zoom hechos con el dedo se mantienen en las imágenes siguientes', async () => {
+  const { a, g } = appConTrack(metaOK);
+  a.prefs.svOff = 0; a.prefs.svPit = 0; a.prefs.svZoom = 1;
+  await a.svfAbrir();
+  await espera(1400);
+  const frente = g.visores[a.SVF.frente];
+  a.SVF.ignorarHasta = 0;
+  // El usuario mira 60° a la derecha, un poco hacia abajo, y acerca
+  frente.pov = { heading: a.SVF.rumbo[a.SVF.frente] + 60, pitch: -10 }; frente.fire('pov_changed');
+  frente.zoom = 2; frente.fire('zoom_changed');
+  eq(a.prefs.svOff, 60, 'se guarda el giro respecto a la ruta');
+  eq(a.prefs.svPit, -10, 'y la inclinación');
+  eq(a.prefs.svZoom, 2, 'y el zoom');
+  // Siguiente imagen
+  a.svfIr(40);
+  await espera(1400);
+  const nueva = g.visores[a.SVF.frente];
+  assert(nueva !== frente, 'la imagen nueva está en el otro visor');
+  near(nueva.pov.heading, (a.SVF.rumbo[a.SVF.frente] + 60) % 360, 0.5, 'la nueva mira igual de girada');
+  eq(nueva.pov.pitch, -10, 'con la misma inclinación');
+  eq(nueva.zoom, 2, 'y el mismo zoom');
+  a.svfCerrar();
+});
+
+await test('FV12', 'Street View a pantalla completa: si el visor de Google no carga, usa el incrustado con la vista guardada', async () => {
+  const { app, a } = appConTrack(metaOK, false);
+  a.prefs.svOff = -30; a.prefs.svPit = 5; a.prefs.svZoom = 2;
+  await a.svfAbrir();
+  eq(a.SVF.modo, 'embed', 'pasa al Street View incrustado');
+  eq(app.el('svfGiros').hidden, false, 'con los botones de giro y zoom');
+  await espera(30);
+  const fr = app.el('svfA').children.concat(app.el('svfB').children).find(n => /embed\/v1\/streetview/.test(n.src || ''));
+  assert(fr, 'hay un visor incrustado cargando');
+  fr.onload && fr.onload();
+  assert(/&pitch=5&fov=45/.test(fr.src), 'lleva la inclinación y el zoom guardados: ' + fr.src);
+  a.svfCerrar();
 });
 
 await test('RP1', 'Reproductor: la × lo oculta (y pausa) y se vuelve a mostrar desde Ajustes', async () => {

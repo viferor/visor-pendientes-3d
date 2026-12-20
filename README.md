@@ -45,6 +45,8 @@ un punto y guardar el mapa de una ruta para usarla sin cobertura.
   panorámica de Google en la ficha al tocar el track o el perfil, mirando hacia donde va la ruta.
 - **Street View a pantalla completa** (botón 📷 del reproductor): la zona del mapa pasa a ser Street View y las
   imágenes cambian solas según el punto y la velocidad de la reproducción, fundiéndose una con otra.
+  Usa el visor de Maps JavaScript API: el giro, la inclinación y el zoom que elijas con el dedo se mantienen
+  en las imágenes siguientes (⬆ De frente lo deshace). Si ese visor no carga, usa el incrustado con ↶ ↷ − ＋.
 - **Fotos a pie de camino**: cobertura de **Panoramax** (azul, sin clave) y **Mapillary** (verde, con un
   token de cliente gratuito que pone el usuario). Al tocar el track o el perfil, una ficha movible
   muestra la foto más cercana (prefiere las que miran en el sentido de la marcha), permite pasar a las

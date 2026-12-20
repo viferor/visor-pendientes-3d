@@ -184,13 +184,19 @@ body.freehand #map .maplibregl-canvas-container, body.freehand #map canvas{touch
 #fotoCard.google{width:min(380px, calc(100% - 24px))}
 #gKey{width:100%;font-size:12.5px}
 /* Street View a pantalla completa: toda la zona del mapa, por encima del perfil */
-#svFull{position:absolute;left:0;right:0;top:0;bottom:calc(var(--profile-h) + var(--safe-area-inset-bottom, env(safe-area-inset-bottom,0px)));z-index:2;background:#000}
-#svFull iframe{position:absolute;inset:0;width:100%;height:100%;border:0;opacity:0;transition:opacity .6s ease;pointer-events:none}
-#svFull iframe.frente{opacity:1;pointer-events:auto}
+/* Cubre también lo que hay detrás del perfil (que es semitransparente), para que no se vea el mapa moverse */
+#svFull{position:absolute;left:0;right:0;top:0;bottom:0;z-index:2;background:#000}
+#svFull .svf-capa{position:absolute;left:0;right:0;top:0;bottom:calc(var(--profile-h) + var(--safe-area-inset-bottom, env(safe-area-inset-bottom,0px)));
+  opacity:0;transition:opacity .6s ease;pointer-events:none}
+#svFull .svf-capa.frente{opacity:1;pointer-events:auto}
+#svFull .svf-capa iframe{width:100%;height:100%;border:0;display:block}
+body.sv-full #profile{z-index:3}
+#svfBotones{position:absolute;right:12px;top:calc(12px + var(--safe-area-inset-top, env(safe-area-inset-top,0px)));z-index:1;display:flex;gap:6px}
+#svfBotones span{display:flex;gap:6px}
+#svfBotones button{min-width:38px;height:38px;border-radius:19px;border:1px solid var(--line);background:var(--panel);color:#eef3ee;font-size:17px;cursor:pointer;padding:0 10px}
 #svfBadge{position:absolute;left:50%;transform:translateX(-50%);top:calc(12px + var(--safe-area-inset-top, env(safe-area-inset-top,0px)));z-index:1;
   background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 10px;font-size:12.5px;pointer-events:none}
-#svfCerrar{position:absolute;left:12px;top:calc(12px + var(--safe-area-inset-top, env(safe-area-inset-top,0px)));z-index:1;width:38px;height:38px;border-radius:50%;
-  border:1px solid var(--line);background:var(--panel);color:var(--ink, #eef3ee);font-size:20px;cursor:pointer}
+#svfCerrar{font-size:20px !important}
 #svBtn{flex:none;background:rgba(255,255,255,.06);border:1px solid var(--line);color:inherit;border-radius:8px;padding:4px 8px;cursor:pointer;font-size:16px}
 #svBtn.on{background:var(--paint);color:#111}
 #playerCerrar{flex:none;background:none;border:0;color:var(--muted);font-size:22px;line-height:1;padding:2px 4px;cursor:pointer}
@@ -494,10 +500,19 @@ body.layout .movable *{pointer-events:none}
   </div>
 </div>
 <div id="svFull" hidden>
-  <iframe id="svfA" class="frente" title="Street View de Google" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
-  <iframe id="svfB" title="Street View de Google (siguiente imagen)" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
+  <div class="svf-capa frente" id="svfA"></div>
+  <div class="svf-capa" id="svfB"></div>
   <span id="svfBadge" hidden></span>
-  <button type="button" id="svfCerrar" aria-label="Cerrar Street View">×</button>
+  <div id="svfBotones">
+    <span id="svfGiros" hidden>
+      <button type="button" id="svfIzq" aria-label="Girar a la izquierda">↶</button>
+      <button type="button" id="svfDer" aria-label="Girar a la derecha">↷</button>
+      <button type="button" id="svfMenos" aria-label="Alejar">−</button>
+      <button type="button" id="svfMas" aria-label="Acercar">＋</button>
+    </span>
+    <button type="button" id="svfFrente" hidden title="Volver a mirar de frente, sin zoom">⬆ De frente</button>
+    <button type="button" id="svfCerrar" aria-label="Cerrar Street View">×</button>
+  </div>
 </div>
 <div id="live" hidden aria-live="off"></div>
 <div id="fotoCard" hidden aria-live="polite">
@@ -548,7 +563,7 @@ const WMT = /\.vercel\.app$/.test(location.hostname) ? location.origin + '/wmt' 
 const CAT = /\.vercel\.app$/.test(location.hostname) ? location.origin + '/catastro' : 'https://ovc.catastro.meh.es';
 // Servicios WMS de la REDIAM (Junta de Andalucía), también a través de Vercel
 const RED = /\.vercel\.app$/.test(location.hostname) ? location.origin + '/rediam' : 'https://www.juntadeandalucia.es/medioambiente/mapwms';
-const prefs = Object.assign({ exag: 1.5, labels: true, profile: true, alpha: 86, route: 'bike', seglen: 'auto', basemap: 'sat', follow: true, arrows: true, arrowStep: 'auto', playAlpha: 86, ovMtb: false, ovHike: false, ovLite: false, cyclosmAlpha: 100, ovNames: true, ovEdif: true, ovCat: false, catAlpha: 80, ovVvpp: false, ovMontes: false, ovCatRuta: true, ovPano: false, ovMly: false, mlyToken: '', ovGsv: false, gKey: '', player: true },
+const prefs = Object.assign({ exag: 1.5, labels: true, profile: true, alpha: 86, route: 'bike', seglen: 'auto', basemap: 'sat', follow: true, arrows: true, arrowStep: 'auto', playAlpha: 86, ovMtb: false, ovHike: false, ovLite: false, cyclosmAlpha: 100, ovNames: true, ovEdif: true, ovCat: false, catAlpha: 80, ovVvpp: false, ovMontes: false, ovCatRuta: true, ovPano: false, ovMly: false, mlyToken: '', ovGsv: false, gKey: '', player: true, svOff: 0, svPit: 0, svZoom: 1 },
   (() => { try { return JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch (e) { return {}; } })());
 function savePrefs() { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (e) {} }
 
@@ -1774,12 +1789,17 @@ syncGsvControles();
 applyGsv().then(() => { if (prefs.ovGsv && S.pts) comprobarStreetViewRuta(); });
 
 /* ---------- Street View a pantalla completa durante la reproducción ---------- */
-// Toda la zona del mapa pasa a ser Street View de Google (Maps Embed API, gratis) y las imágenes van
-// cambiando solas según el punto y la velocidad de la reproducción. Hay dos visores: la imagen siguiente
-// se carga en el de detrás y se funde encima cuando ya está, así no se ve la carga. Antes de cargar se
-// consultan los metadatos (gratis) para no repetir la misma panorámica y saltar los tramos sin imágenes.
-var SVF = { on: false, busy: false, frente: 0, pano: '', ultimoD: null, ultimoT: 0, v: 0, prevD: null, prevT: 0, lat: 1.5, carga: 0 };
-const SVF_MIN_M = 12, SVF_MIN_MS = 1400;
+// Toda la zona del mapa pasa a ser Street View de Google y las imágenes van cambiando solas según el
+// punto y la velocidad de la reproducción. Se usa el visor de Maps JavaScript API (dos visores: la
+// imagen siguiente se carga en el de detrás y se funde encima cuando ya está nítida). Con ese visor se
+// puede leer hacia dónde miras y el zoom: si los cambias con el dedo, las imágenes siguientes se cargan
+// igual (la dirección se guarda respecto a la ruta: «45° a la derecha» sigue siéndolo en las curvas).
+// Google cobra cada visor creado (2 al abrir; 5.000 al mes gratis), no el avance. Si el visor no carga
+// o la clave no lo admite, se usa el Street View incrustado (gratis), que mantiene la dirección y el
+// zoom guardados pero no deja leer los cambios hechos con el dedo.
+var SVF = { on: false, busy: false, frente: 0, pano: '', ultimoD: null, ultimoT: 0, v: 0, prevD: null, prevT: 0, lat: 1.5, carga: 0,
+  modo: '', G: null, rumbo: [0, 0], ignorarHasta: 0, guardarT: 0 };
+const SVF_MIN_M = 12, SVF_MIN_MS = 1400, SVF_NITIDA_MS = 1200;
 // Distancia del siguiente punto a enseñar: lo que se avanza mientras carga la imagen, y al menos 12 m
 // más allá de la última. null si todavía no toca (parado o aún no se ha avanzado bastante).
 function svfObjetivo(d, v, dir, ultimoD, lat, total) {
@@ -1790,12 +1810,116 @@ function svfObjetivo(d, v, dir, ultimoD, lat, total) {
   if (ultimoD != null && dir * (d - ultimoD) > -100 && dir * (t - ultimoD) < SVF_MIN_M) return null;
   return Math.max(0, Math.min(total, t));
 }
+const norm360 = a => ((a % 360) + 360) % 360;
+const norm180 = a => ((a % 360) + 540) % 360 - 180;
+// Vista elegida por el usuario: giro respecto a la ruta, inclinación y zoom (se recuerda)
+function svfVista() {
+  return { off: Number(prefs.svOff) || 0, pit: Number(prefs.svPit) || 0, zoom: Number.isFinite(+prefs.svZoom) ? +prefs.svZoom : 1 };
+}
+function svfGuardarVista(off, pit, zoom) {
+  if (off != null) prefs.svOff = Math.round(norm180(off));
+  if (pit != null) prefs.svPit = Math.round(Math.max(-90, Math.min(90, pit)));
+  if (zoom != null) prefs.svZoom = Math.round(Math.max(0, Math.min(4, zoom)) * 10) / 10;
+  clearTimeout(SVF.guardarT); SVF.guardarT = setTimeout(savePrefs, 500);
+  svfBotonFrente();
+}
+function svfBotonFrente() {
+  const v = svfVista();
+  $('svfFrente').hidden = !(Math.abs(v.off) >= 3 || Math.abs(v.pit) >= 3 || Math.abs(v.zoom - 1) >= 0.2);
+}
 function svfBadge(t) { const b = $('svfBadge'); b.textContent = t || ''; b.hidden = !t; }
 function svfRumbo(i, dir) {
   let r = 0; try { r = headingAt(i); } catch (e) {}
-  return dir < 0 ? r + 180 : r;
+  return norm360(dir < 0 ? r + 180 : r);
 }
-// Carga la panorámica de la distancia d en el visor de detrás y la funde cuando está lista
+// Embed: zoom de la vista → campo de visión (zoom 1 ≈ 90°)
+const svfFov = z => Math.round(Math.max(10, Math.min(100, 180 / Math.pow(2, z))));
+
+// Maps JavaScript API, cargada solo al abrir esta vista
+let GM_PROMESA = null;
+function cargarMapsJs(clave) {
+  if (window.google && google.maps && google.maps.StreetViewPanorama) return Promise.resolve();
+  if (GM_PROMESA) return GM_PROMESA;
+  GM_PROMESA = new Promise((res, rej) => {
+    const to = setTimeout(() => { GM_PROMESA = null; rej(new Error('Google Maps tarda demasiado')); }, 15000);
+    window.__visorGmOk = () => { clearTimeout(to); res(); };
+    const sc = document.createElement('script');
+    sc.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(clave) + '&v=weekly&language=es&callback=__visorGmOk';
+    sc.async = true;
+    sc.onerror = () => { clearTimeout(to); GM_PROMESA = null; rej(new Error('Google Maps no carga')); };
+    document.head.appendChild(sc);
+  });
+  return GM_PROMESA;
+}
+// Si Google rechaza la clave para Maps JavaScript API, se pasa al Street View incrustado
+window.gm_authFailure = () => { if (SVF.modo === 'js') svfAModoEmbed('la clave no admite Maps JavaScript API'); };
+
+function svfCapa(k) { return $(k ? 'svfB' : 'svfA'); }
+function svfCrearVisores() {
+  const opts = { visible: true, addressControl: false, fullscreenControl: false, motionTracking: false, motionTrackingControl: false,
+    linksControl: false, clickToGo: false, showRoadLabels: false, panControl: false, enableCloseButton: false, zoomControl: false };
+  SVF.G = [0, 1].map(k => {
+    const el = svfCapa(k); el.innerHTML = '';
+    const G = new google.maps.StreetViewPanorama(el, opts);
+    // Cambios hechos con el dedo en la imagen que se ve: se guardan para las siguientes
+    G.addListener('pov_changed', () => {
+      if (!SVF.on || k !== SVF.frente || Date.now() < SVF.ignorarHasta) return;
+      const p = G.getPov();
+      svfGuardarVista(p.heading - SVF.rumbo[k], p.pitch, null);
+    });
+    G.addListener('zoom_changed', () => {
+      if (!SVF.on || k !== SVF.frente || Date.now() < SVF.ignorarHasta) return;
+      svfGuardarVista(null, null, G.getZoom());
+    });
+    return G;
+  });
+}
+function svfAModoEmbed(motivo) {
+  SVF.modo = 'embed'; SVF.G = null;
+  for (const k of [0, 1]) {
+    const c = svfCapa(k); c.innerHTML = '';
+    const fr = document.createElement('iframe');
+    fr.title = 'Street View de Google';
+    fr.setAttribute('referrerpolicy', 'no-referrer-when-downgrade');
+    fr.setAttribute('allowfullscreen', '');
+    c.appendChild(fr); c._fr = fr;
+  }
+  if (motivo) setStatus('Street View: se usa el visor incrustado (' + motivo + '). La dirección y el zoom se fijan con ↶ ↷ y ＋ −.');
+  $('svfGiros').hidden = false;
+  if (SVF.on) { SVF.pano = ''; svfIr(S.sel != null ? S.sel : 0); }
+}
+// Carga la panorámica en el visor de detrás y la funde cuando está lista
+function svfMostrarEn(k, m, rumbo) {
+  const v = svfVista(), h = norm360(rumbo + v.off);
+  SVF.rumbo[k] = rumbo;
+  if (SVF.modo === 'js') {
+    const G = SVF.G[k];
+    return new Promise(res => {
+      let hecho = false;
+      const fin = ok => { if (hecho) return; hecho = true; res(ok); };
+      const l = G.addListener('status_changed', () => {
+        google.maps.event.removeListener(l);
+        const ok = G.getStatus() === 'OK';
+        setTimeout(() => fin(ok), ok ? SVF_NITIDA_MS : 0);
+      });
+      setTimeout(() => fin(true), 6000);
+      if (m.pano) G.setPano(m.pano); else G.setPosition({ lat: m.lat, lng: m.lon });
+      G.setPov({ heading: h, pitch: v.pit });
+      G.setZoom(v.zoom);
+    });
+  }
+  const fr = svfCapa(k)._fr;
+  const url = 'https://www.google.com/maps/embed/v1/streetview?key=' + encodeURIComponent(claveGoogle()) +
+    (m.pano ? '&pano=' + encodeURIComponent(m.pano) : `&location=${m.lat.toFixed(6)},${m.lon.toFixed(6)}`) +
+    `&heading=${Math.round(h)}&pitch=${Math.round(v.pit)}&fov=${svfFov(v.zoom)}&language=es`;
+  return new Promise(res => {
+    let hecho = false;
+    const fin = () => { if (hecho) return; hecho = true; fr.onload = null; res(true); };
+    fr.onload = () => setTimeout(fin, 700);   // el visor de Google pinta la foto un poco después de cargar
+    setTimeout(fin, 5000);
+    fr.src = url;
+  });
+}
 async function svfCargar(d, dir, forzar) {
   if (!S.pts) return;
   const i = idxAt(d), p = S.pts[i];
@@ -1811,18 +1935,14 @@ async function svfCargar(d, dir, forzar) {
     if (m.pano && m.pano === SVF.pano && !forzar) return;             // misma panorámica: se espera a la siguiente
     svfBadge('');
     SVF.pano = m.pano;
-    const atras = $(SVF.frente ? 'svfA' : 'svfB'), delante = $(SVF.frente ? 'svfB' : 'svfA');
-    const url = urlEmbedStreetView({ pano: m.pano, lat: m.lat, lon: m.lon }, svfRumbo(i, dir));
-    await new Promise(res => {
-      let hecho = false;
-      const fin = () => { if (hecho) return; hecho = true; atras.onload = null; res(); };
-      atras.onload = () => setTimeout(fin, 700);   // el visor de Google pinta la foto un poco después de cargar
-      setTimeout(fin, 5000);
-      atras.src = url;
-    });
+    const atras = SVF.frente ? 0 : 1;
+    const ok = await svfMostrarEn(atras, m, svfRumbo(i, dir));
     if (n !== SVF.carga || !SVF.on) return;
-    atras.classList.add('frente'); delante.classList.remove('frente');
-    SVF.frente = SVF.frente ? 0 : 1;
+    if (!ok && SVF.modo === 'js' && !SVF.vistoOk) { svfAModoEmbed('el visor de Google no muestra la imagen'); return; }
+    if (ok) SVF.vistoOk = true;
+    SVF.ignorarHasta = Date.now() + 800;
+    svfCapa(atras).classList.add('frente'); svfCapa(SVF.frente).classList.remove('frente');
+    SVF.frente = atras;
     SVF.lat = SVF.lat * 0.7 + Math.min(5, (Date.now() - t0) / 1000) * 0.3;
   } finally {
     if (n === SVF.carga) { SVF.busy = false; SVF.ultimoT = Date.now(); }
@@ -1830,7 +1950,7 @@ async function svfCargar(d, dir, forzar) {
 }
 // En cada paso de la reproducción (10 veces por segundo)
 function svfPaso(i) {
-  if (!SVF.on || !S.pts) return;
+  if (!SVF.on || !S.pts || !SVF.modo) return;
   const d = S.pts[i].d, ahora = Date.now();
   if (SVF.prevD != null && ahora > SVF.prevT) {
     const vi = (d - SVF.prevD) / ((ahora - SVF.prevT) / 1000);
@@ -1844,29 +1964,61 @@ function svfPaso(i) {
 }
 // Ir directamente a un punto (al abrir, al tocar el perfil o el track con la reproducción parada)
 function svfIr(i) {
-  if (!SVF.on || !S.pts || i == null) return;
+  if (!SVF.on || !S.pts || i == null || !SVF.modo) return;
   SVF.ultimoD = null; SVF.prevD = null; SVF.v = 0;
   svfCargar(S.pts[i].d, PLAY.speed < 0 ? -1 : 1, true);
 }
-function svfAbrir() {
+// Giro y zoom con botones (sobre todo para el visor incrustado, que no deja leer el dedo)
+function svfAjustar(dOff, dZoom) {
+  const v = svfVista();
+  svfGuardarVista(v.off + dOff, null, v.zoom + dZoom);
+  svfAplicarVista();
+}
+function svfAplicarVista() {
+  const v = svfVista(), k = SVF.frente;
+  if (SVF.modo === 'js' && SVF.G) {
+    SVF.ignorarHasta = Date.now() + 800;
+    SVF.G[k].setPov({ heading: norm360(SVF.rumbo[k] + v.off), pitch: v.pit });
+    SVF.G[k].setZoom(v.zoom);
+  } else if (SVF.on && S.pts) { SVF.pano = ''; svfCargar(S.pts[S.sel != null ? S.sel : 0].d, PLAY.speed < 0 ? -1 : 1, true); }
+}
+async function svfAbrir() {
   if (!S.pts) return;
-  SVF.on = true; SVF.pano = ''; SVF.lat = 1.5;
+  SVF.on = true; SVF.pano = ''; SVF.lat = 1.5; SVF.vistoOk = false;
   $('svFull').hidden = false;
+  document.body.classList.add('sv-full');
   $('svBtn').classList.add('on'); $('svBtn').setAttribute('aria-pressed', 'true');
   $('fotoCard').hidden = true;
+  svfBotonFrente();
   svfBadge('Cargando Street View…');
+  if (!SVF.modo) {
+    $('svfGiros').hidden = true;
+    try {
+      await cargarMapsJs(claveGoogle());
+      if (!SVF.on) return;
+      if (!SVF.modo) { SVF.modo = 'js'; svfCrearVisores(); }
+    } catch (e) { if (!SVF.modo) svfAModoEmbed(e.message); }
+  }
+  if (!SVF.on) return;
   const i = PLAY.on ? idxAtAxis(PLAY.x) : (S.sel != null ? S.sel : idxAtAxis(PLAY.x || 0));
   svfIr(i);
 }
 function svfCerrar() {
   SVF.on = false; SVF.carga++; SVF.busy = false;
   $('svFull').hidden = true;
+  document.body.classList.remove('sv-full');
   $('svBtn').classList.remove('on'); $('svBtn').setAttribute('aria-pressed', 'false');
-  for (const id of ['svfA', 'svfB']) { $(id).src = 'about:blank'; $(id).classList.remove('frente'); }
-  $('svfA').classList.add('frente'); SVF.frente = 0;
+  // Se quitan los visores: cada visor nuevo cuenta para Google, pero dejarlos abiertos gasta datos
+  for (const k of [0, 1]) { svfCapa(k).innerHTML = ''; svfCapa(k).classList.remove('frente'); }
+  svfCapa(0).classList.add('frente'); SVF.frente = 0; SVF.G = null; SVF.modo = '';
 }
 $('svBtn').addEventListener('click', () => SVF.on ? svfCerrar() : svfAbrir());
 $('svfCerrar').addEventListener('click', svfCerrar);
+$('svfIzq').addEventListener('click', () => svfAjustar(-30, 0));
+$('svfDer').addEventListener('click', () => svfAjustar(30, 0));
+$('svfMas').addEventListener('click', () => svfAjustar(0, 0.5));
+$('svfMenos').addEventListener('click', () => svfAjustar(0, -0.5));
+$('svfFrente').addEventListener('click', () => { prefs.svOff = 0; prefs.svPit = 0; prefs.svZoom = 1; savePrefs(); svfBotonFrente(); svfAplicarVista(); });
 
 /* ---------- Toque sobre el track: se señala en el perfil ---------- */
 function initToqueTrack() {
@@ -2308,7 +2460,7 @@ function playFrame(now) {
   // Si la imagen de la zona aún no está, se avanza algo más despacio en vez de dejar huecos: la
   // reproducción se ve fluida sin detenerse nunca del todo.
   let dtEf = dt;
-  if (!teselasListas()) {
+  if (!SVF.on && !teselasListas()) {
     PLAY.frenado = Math.min(2.5, (PLAY.frenado || 0) + dt);
     dtEf = dt * (PLAY.frenado > 1.5 ? 0.8 : 0.55);
   } else PLAY.frenado = 0;
@@ -2333,7 +2485,7 @@ function playFrame(now) {
   map.jumpTo({ center: [lon, lat], bearing: PLAY.brg });
   PLAY.moving = false;
   // Se prepara el tramo siguiente mientras avanza (con la cámara moviéndose en este sentido)
-  precargarReproduccion(i, PLAY.speed < 0 ? -1 : 1);
+  if (!SVF.on) precargarReproduccion(i, PLAY.speed < 0 ? -1 : 1);
   if ((PLAY.speed > 0 && PLAY.x >= end) || (PLAY.speed < 0 && PLAY.x <= 0)) { pausePlay(true); return; }
   requestAnimationFrame(playFrame);
 }
