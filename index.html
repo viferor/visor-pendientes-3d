@@ -223,6 +223,12 @@ body.sv-full #profile{z-index:3}
   background:var(--panel-solid);color:#eef3ee;font-size:16px;line-height:1;cursor:grab;touch-action:none;padding:0}
 #fotoGrip:active{cursor:grabbing}
 body.foto-grande #fotoGrip{display:none}
+/* En la vista invertida, las asas de mover y redimensionar pasan al recuadro del mapa */
+.mapa-asa{display:none;position:absolute;z-index:5;width:30px;height:30px;border-radius:50%;border:1px solid var(--line);
+  background:var(--panel-solid);color:#eef3ee;font-size:15px;line-height:1;touch-action:none;padding:0}
+body.foto-grande .mapa-asa{display:block}
+#mapaGrip{top:5px;right:5px;cursor:grab}
+#mapaTam{bottom:5px;right:5px;cursor:nwse-resize}
 /* Imagen a pantalla completa y el mapa en un recuadro */
 body.foto-grande #fotoCard{left:0 !important;right:0 !important;top:0 !important;transform:none !important;width:auto !important;
   bottom:calc(var(--profile-h) + var(--safe-area-inset-bottom, env(safe-area-inset-bottom,0px))) !important;border-radius:0;z-index:2;
@@ -1604,6 +1610,7 @@ function fotoGrande(on) {
   const antes = document.body.classList.contains('foto-grande');
   if (antes === !!on) return;
   document.body.classList.toggle('foto-grande', !!on);
+  aplicarVentanaMapa();
   $('fotoInvertir').setAttribute('aria-pressed', on ? 'true' : 'false');
   $('fotoInvertir').title = on ? 'Mapa a pantalla completa y la imagen en su recuadro' : 'Imagen a pantalla completa y mapa en recuadro';
   // El mapa cambia de tamaño: se le avisa y se centra en el punto de la imagen
@@ -1614,6 +1621,72 @@ function fotoGrande(on) {
   });
 }
 $('fotoInvertir').addEventListener('click', () => fotoGrande(!document.body.classList.contains('foto-grande')));
+// Recuadro del mapa en la vista invertida: se mueve con ✥ y se redimensiona con ⤡ (se recuerda).
+// Doble toque en cada asa: vuelve a su sitio o a su tamaño.
+function aplicarVentanaMapa() {
+  const el = $('map'), v = prefs.mapaVentana, W = window.innerWidth, H = window.innerHeight;
+  const limpiar = () => { for (const k of ['left', 'top', 'width', 'height']) el.style[k] = ''; };
+  if (!document.body.classList.contains('foto-grande') || !v) { limpiar(); return; }
+  const w = Math.max(160, Math.min(W - 8, v.w || 300)), h = Math.max(120, Math.min(H - 8, v.h || 220));
+  el.style.width = w + 'px'; el.style.height = h + 'px';
+  if (v.x != null) el.style.left = Math.max(4, Math.min(W - w - 4, v.x * W)) + 'px';
+  if (v.y != null) el.style.top = Math.max(4, Math.min(H - h - 4, v.y * H)) + 'px';
+}
+let mapaRedimPend = false;
+function avisarTamMapa() {
+  if (mapaRedimPend) return;
+  mapaRedimPend = true;
+  requestAnimationFrame(() => { mapaRedimPend = false; try { map.resize(); } catch (e) {} });
+}
+(() => {
+  const mapa = $('map');
+  const asa = (id, txt, titulo) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.setAttribute('id', id); b.className = 'mapa-asa'; b.textContent = txt; b.title = titulo; b.setAttribute('aria-label', titulo);
+    mapa.appendChild(b);
+    return b;
+  };
+  const mover = asa('mapaGrip', '✥', 'Mover el recuadro del mapa · doble toque: volver a su sitio');
+  const tam = asa('mapaTam', '⤡', 'Cambiar el tamaño del recuadro del mapa · doble toque: tamaño normal');
+  const conectar = (b, modo) => {
+    let ini = null, ultimo = 0;
+    b.addEventListener('pointerdown', e => {
+      e.preventDefault(); e.stopPropagation();
+      const ahora = Date.now();
+      if (ahora - ultimo < 350) {
+        ultimo = 0;
+        const v = prefs.mapaVentana || {};
+        if (modo === 'mover') { delete v.x; delete v.y; } else { delete v.w; delete v.h; }
+        prefs.mapaVentana = Object.keys(v).length ? v : undefined;
+        if (!prefs.mapaVentana) delete prefs.mapaVentana;
+        savePrefs(); aplicarVentanaMapa(); avisarTamMapa();
+        return;
+      }
+      ultimo = ahora;
+      const r = mapa.getBoundingClientRect();
+      ini = { x: e.clientX, y: e.clientY, l: r.left, t: r.top, w: r.width, h: r.height };
+      try { b.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+    b.addEventListener('pointermove', e => {
+      if (!ini) return;
+      e.preventDefault(); e.stopPropagation();
+      const dx = e.clientX - ini.x, dy = e.clientY - ini.y, W = window.innerWidth, H = window.innerHeight;
+      const v = Object.assign({ w: ini.w, h: ini.h, x: ini.l / W, y: ini.t / H }, prefs.mapaVentana || {});
+      if (modo === 'mover') { v.x = (ini.l + dx) / W; v.y = (ini.t + dy) / H; }
+      else { v.w = Math.round(ini.w + dx); v.h = Math.round(ini.h + dy); v.x = ini.l / W; v.y = ini.t / H; }
+      prefs.mapaVentana = v;
+      aplicarVentanaMapa();
+      if (modo !== 'mover') avisarTamMapa();
+    });
+    const fin = e => { if (!ini) return; ini = null; savePrefs(); avisarTamMapa(); };
+    b.addEventListener('pointerup', fin);
+    b.addEventListener('pointercancel', fin);
+    b.addEventListener('click', e => e.stopPropagation());
+  };
+  conectar(mover, 'mover');
+  conectar(tam, 'tam');
+  addEventListener('resize', aplicarVentanaMapa);
+})();
 // Tamaño del visor: arrastrando el asa ⤢ (más ancho hacia la derecha, más alto hacia arriba). Se recuerda.
 function aplicarTamFoto() {
   const t = prefs.fotoTam, card = $('fotoCard'), img = card.querySelector('.foto-img');

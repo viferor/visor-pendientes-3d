@@ -53,7 +53,7 @@ un punto y guardar el mapa de una ruta para usarla sin cobertura.
   punto (Street View primero, mirando hacia donde mira el mapa) con un punto azul; cerca del track, marca el track.
 - Ficha de fotos: con imágenes de varias fuentes en el punto, botones Google / Panoramax / Mapillary para elegir.
   Se mueve con el asa ✥ y se le cambia el tamaño con el asa ⤢ (doble toque en cada una: lo deshace) y ⇄ pone la imagen a pantalla completa con el
-  mapa en un recuadro (tocando el recuadro se elige otro punto).
+  mapa en un recuadro (tocando el recuadro se elige otro punto); en esa vista ✥ y ⤡ mueven y redimensionan el recuadro del mapa.
 - Ajustes → Copia de seguridad de los ajustes: guarda y restaura un .json con todas las preferencias (incluidos
   el token de Mapillary y la clave de Google) para otro dispositivo o tras reinstalar.
 - **Fotos a pie de camino**: cobertura de **Panoramax** (azul, sin clave) y **Mapillary** (verde, con un

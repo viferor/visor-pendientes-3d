@@ -350,3 +350,28 @@ await test('FV17', 'Visor de fotos: el asa ✥ lo mueve y la posición se guarda
   assert(a.prefs.layout.foto, 'se guarda la posición del visor');
   near(a.prefs.layout.foto.x * 1280, 400, 2, 'se ha movido a la derecha');
 });
+
+await test('FV18', 'Vista invertida: las asas mueven y redimensionan el recuadro del mapa, no la imagen grande', async () => {
+  const app = loadApp({ fetchImpl: () => gsvOK() });
+  const a = app.api();
+  a.prefs.ovGsv = true;
+  await a.mostrarFotos(P0, 0);
+  a.fotoGrande(true);
+  const mapa = app.el('map');
+  const grip = mapa.children.find(n => n.id === 'mapaGrip'), tam = mapa.children.find(n => n.id === 'mapaTam');
+  assert(grip && tam, 'el recuadro del mapa tiene sus dos asas');
+  const ev = (x, y) => ({ clientX: x, clientY: y, pointerId: 1, preventDefault() {}, stopPropagation() {} });
+  const arrastra = (b, x0, y0, x1, y1) => { for (const cb of b._ev.pointerdown) cb(ev(x0, y0)); for (const cb of b._ev.pointermove) cb(ev(x1, y1)); for (const cb of b._ev.pointerup) cb(ev(x1, y1)); };
+  arrastra(tam, 0, 0, 100, 50);
+  eq(mapa.style.width, '900px', 'más ancho (800 px del simulador + 100)');
+  eq(mapa.style.height, '220px', 'más alto (170 + 50)');
+  await new Promise(r => setTimeout(r, 400));
+  arrastra(grip, 0, 0, 200, 100);
+  eq(mapa.style.left, '200px', 'movido a la derecha');
+  eq(mapa.style.top, '100px', 'y hacia abajo');
+  eq(a.prefs.layout.foto, undefined, 'la imagen grande no se ha movido');
+  a.fotoGrande(false);
+  eq(mapa.style.width, '', 'al volver, el mapa ocupa toda la pantalla');
+  a.fotoGrande(true);
+  eq(mapa.style.width, '900px', 'y al invertir otra vez recuerda el recuadro');
+});
