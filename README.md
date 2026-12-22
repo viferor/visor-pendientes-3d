@@ -74,8 +74,9 @@ un punto y guardar el mapa de una ruta para usarla sin cobertura.
   muestra la foto más cercana (prefiere las que miran en el sentido de la marcha), permite pasar a las
   siguientes, ampliarla en su visor y abrir **Street View** en ese punto mirando al rumbo de la ruta.
   Durante la reproducción la foto se actualiza como mucho cada 3 s y cada 60 m. La de Street View usa dos visores
-  incrustados: la siguiente se pide con antelación (lo que tarda en cargar a esa velocidad) y se carga por detrás,
+  de Maps JavaScript API, creados una vez y reutilizados (Google cobra por visor creado; si no cargan, el incrustado): la siguiente se pide con antelación (lo que tarda en cargar a esa velocidad) y se carga por detrás,
   y se cambia cuando ya tiene imagen, sin pasar por blanco ni negro.
+  Una flecha en el punto del mapa señala hacia dónde se mira, también al girar la imagen con el dedo.
   En la ruta solo se usan panorámicas de Google («© Google»), no las esféricas de particulares y negocios, que suelen
   ser interiores; miran hacia donde sigue la ruta en esa misma calle (25 m por delante).
 

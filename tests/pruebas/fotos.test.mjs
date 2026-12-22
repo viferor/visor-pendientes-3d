@@ -1,5 +1,5 @@
 // Pruebas de la familia «fotos»: fotos a pie de camino (Panoramax, Mapillary) y enlace a Street View
-import { test, eq, near, assert, loadApp } from '../comun.mjs';
+import { test, eq, near, assert, loadApp, arrancada } from '../comun.mjs';
 
 // Respuestas simuladas: dos fotos de Panoramax (a ~10 m y ~200 m) y una de Mapillary (a ~25 m)
 const P0 = { lat: 37.9, lng: -4.78 };
@@ -380,7 +380,7 @@ await test('FV18', 'Vista invertida: las asas mueven y redimensionan el recuadro
 const dosVisores = async () => {
   const app = loadApp({ fetchImpl: u => /streetview\/metadata/.test(String(u)) ? resp({ status: 'OK', pano_id: 'p' + /location=([\d.-]+)/.exec(String(u))[1],
     location: { lat: +/location=([\d.-]+)/.exec(String(u))[1], lng: +/location=[\d.-]+,([\d.-]+)/.exec(String(u))[1] } }) : resp({}) }), a = app.api();
-  a.FGSV.asentar = 5; a.FGSV.tope = 300;
+  a.FGSV.asentar = 5; a.FGSV.tope = 300; a.FGSV.modo = 'embed';
   Object.assign(a.prefs, { ovGsv: true });
   return { app, a, v: [app.el('fotoGsv'), app.el('fotoGsv2')], espera: ms => new Promise(r => setTimeout(r, ms)) };
 };
@@ -399,7 +399,7 @@ await test('FV30', 'Ficha de Street View: la imagen anterior sigue hasta que la 
 });
 await test('FV31', 'Ficha de Street View: en la reproducción se pide por delante, y al pausar se descarta', async () => {
   const { a, v, espera } = await dosVisores();
-  await espera(60);
+  await arrancada(a);
   await a.loadTrack('R', Array.from({ length: 200 }, (_, i) => ({ lat: 37 + i * 0.0001, lon: -3, ele: 1 })), false);
   a.PLAY.speed = 6; a.FGSV.lat = 2;
   near(a.S.pts[a.idxAdelantado(10)].d - a.S.pts[10].d, 6 * 20 / 3.6 * 2, 12, 'metros por delante');
@@ -440,4 +440,24 @@ await test('FV33', 'Street View en la ruta: mira por la calle que sigue la ruta,
   cerca(a.rumboCalle(8, -1), 270, 'marcha atrás: oeste');
   cerca(a.rumboCalle(10, 1), 90, 'en el final');
   cerca(a.rumboCalle(4, 1, { lat: a.S.pts[6].lat, lon: a.S.pts[6].lon }), 90, 'la foto está pasada la esquina: manda su sitio');
+});
+
+await test('FV34', 'Flecha en el mapa: sigue el giro de la imagen con el dedo, lo mantiene al avanzar y se quita con la ficha', async () => {
+  const { app, a, g } = appConTrack(u => { const [la, lo] = /location=([-\d.]+),([-\d.]+)/.exec(String(u)).slice(1).map(Number); return resp({ status: 'OK', pano_id: 'N' + la, copyright: '© Google', location: { lat: la, lng: lo } }); });
+  const pts = a.S.pts.map(p => ({ lat: p.lat, lon: p.lon, ele: 100 })); a.S.pts = null; await arrancada(a); await a.loadTrack('Norte', pts, false);   // cuando ya ha cargado el ejemplo del arranque
+  a.prefs.ovGsv = true; a.FGSV.asentarJs = 5;
+  await a.mostrarFotosTrack(10); await espera(40);
+  eq(g.visores.length, 2, 'dos visores');
+  near(a.FLECHA.rumbo, 0, 1, 'mira al norte, como la ruta');
+  const v = g.visores[a.FGSV.frente];
+  v.setPov({ heading: 70, pitch: 0 });
+  near(a.FLECHA.rumbo, 70, 0.1, 'gira con la imagen');
+  await a.mostrarFotosTrack(20, { reproduccion: true }); await espera(40);
+  assert(g.visores[a.FGSV.frente] !== v, 'otro visor');
+  near(a.FLECHA.rumbo, 70, 1, 'mantiene el giro en la siguiente');
+  await a.mostrarFotosTrack(30); await espera(40);
+  near(a.FLECHA.rumbo, 0, 1, 'al tocar otro punto vuelve a mirar por la ruta');
+  eq(g.visores.length, 2, 'no crea más visores');
+  app.el('fotoCerrar').click();
+  eq(a.FLECHA.rumbo, null, 'sin ficha no hay flecha');
 });

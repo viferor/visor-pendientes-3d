@@ -65,3 +65,9 @@ export const rutasOffline = async (extra = {}) => {
 // Aplicación lista para probar la ficha de consulta cartográfica.
 export const appFicha = () => loadApp();
 export const gpxSimple = () => rutaSintetica(20);
+
+// Espera a que termine de cargarse la ruta de ejemplo del arranque, para que no pise la de la prueba
+export const arrancada = async a => {
+  for (let k = 0; k < 400 && !(a.S.pts && /^Ejemplo/.test(a.S.name)); k++) await new Promise(r => setTimeout(r, 10));
+  await new Promise(r => setTimeout(r, 20));
+};

@@ -1,5 +1,5 @@
 // Pruebas de la familia «turismo»: ciudad → monumentos → orden más corto → calles sin repetir
-import { test, eq, near, assert, loadApp } from '../comun.mjs';
+import { test, eq, near, assert, loadApp, arrancada } from '../comun.mjs';
 
 const resp = (obj, status = 200) => ({ ok: status < 400, status, json: async () => obj, text: async () => JSON.stringify(obj), clone() { return this; } });
 // Respuesta real de Wikidata para Granada (22-12-2026), recortada: id, nombre, descripción, lon, lat, wikis, tipos
@@ -87,7 +87,7 @@ await test('TU6', 'Turismo: elige la calle alternativa para no volver por la mis
 });
 await test('TU7', 'Turismo: de la ciudad al recorrido cargado, con monumentos en el GPX y de vuelta', async () => {
   const { app, a } = abrir();
-  await new Promise(r => setTimeout(r, 60));   // que termine de cargarse el ejemplo del arranque
+  await arrancada(a);   // que termine de cargarse el ejemplo del arranque
   a.abrirTour();
   const ciudades = await a.buscarCiudades('Granada');
   eq(ciudades.length, 2, 'Granada (España) sin duplicar y Granada (Nicaragua)');
@@ -121,7 +121,7 @@ await test('TU9', 'Turismo: cerrar el panel a mitad descarta lo que llegue despu
 const correr = a => { a.startPlay(); for (let k = 0; a.PLAY.on && k < 5000; k++) { a.PLAY.last = -100; a.playFrame(0); } };
 const paseo = async (extra) => {
   const { app, a } = abrir(extra);
-  await new Promise(r => setTimeout(r, 60));
+  await arrancada(a);
   const pts = Array.from({ length: 101 }, (_, i) => ({ lat: 37 + (i <= 50 ? i : 100 - i) * 0.0002, lon: -3, ele: 10 }));   // va y vuelve por la misma calle
   const V = (nombre, i, id) => ({ id, nombre, lat: 37 + i * 0.0002, lon: -3.0001, desc: 'd', junto: [] });
   await a.loadTrack('Paseo', pts, false, '', [V('A', 0, 'Q1'), V('B', 50, 'Q2'), V('C', 20, 'Q3')]);
@@ -164,7 +164,7 @@ await test('TU13', 'Turismo: la ficha trae el resumen y la foto de Wikipedia, y 
     if (u.includes('wikidata.org/w/api')) return resp({ entities: { Q2: { sitelinks: { eswiki: { title: 'Torre B' } } } } });
     if (u.includes('es.wikipedia.org')) return resp({ query: { pages: { 7: { extract: 'Una torre.', thumbnail: { source: 'https://upload.wikimedia.org/b.jpg' } } } } });
     return red(u); };
-  const { app, a } = await paseo(wiki), pausa = () => new Promise(r => setTimeout(r, 20));
+  const { app, a } = await paseo(wiki), pausa = () => new Promise(r => setTimeout(r, 120));
   a.abrirVisita(a.S.visitas[1], 1); await pausa();
   assert(/no responde/.test(app.el('visitaTexto').textContent), app.el('visitaTexto').textContent);
   eq(app.el('visitaSeguir').hidden, true, 'al tocar el número no hay «Seguir»');

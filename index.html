@@ -140,6 +140,8 @@ input[type=range]{accent-color:var(--paint)}
 #tip b{font-family:var(--display);font-size:15px}
 /* Punto señalado sobre el track (al tocarlo en el mapa o al marcarlo en el perfil) */
 .punto-foto{width:14px;height:14px;border-radius:50%;background:#3fa9f5;border:3px solid #fff;box-shadow:0 1px 6px rgba(0,0,0,.6)}
+/* Hacia dónde mira la imagen de Street View; no recibe toques, que son para el mapa */
+.flecha-vista{width:84px;height:84px;pointer-events:none;filter:drop-shadow(0 1px 3px rgba(0,0,0,.7))}
 .punto-track{width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid #111;box-shadow:0 1px 6px rgba(0,0,0,.6)}
 
 /* Etiquetas de pendiente */
@@ -210,8 +212,8 @@ body.freehand #map .maplibregl-canvas-container, body.freehand #map canvas{touch
 #fotoCard .foto-img{position:relative;aspect-ratio:4/3;max-width:100%;border-radius:6px;overflow:hidden;background:#000;display:grid;place-items:center}
 #fotoCard img{width:100%;height:100%;object-fit:cover;display:block}
 /* Dos visores de Google superpuestos: el siguiente se carga por detrás y solo se enseña cuando ya tiene imagen */
-#fotoCard iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;opacity:0;pointer-events:none;transition:opacity .35s}
-#fotoCard iframe.frente{opacity:1;pointer-events:auto}
+#fotoCard iframe,#fotoCard .fpano{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;opacity:0;pointer-events:none;transition:opacity .35s}
+#fotoCard iframe.frente,#fotoCard .fpano.frente{opacity:1;pointer-events:auto}
 #fotoCard .foto-img.cargando::after{content:'Cargando imagen…';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:1;padding:5px 11px;border-radius:14px;
   background:rgba(13,18,16,.8);color:#eef3ee;font-size:13px;white-space:nowrap;pointer-events:none}
 #fotoCard.google{width:min(380px, calc(100% - 24px))}
@@ -651,7 +653,7 @@ body.layout .movable *{pointer-events:none}
 <div id="fotoCard" hidden aria-live="polite">
   <button type="button" id="fotoGrip" aria-label="Mover el visor" title="Arrastra para mover el visor · doble toque: volver a su sitio">✥</button>
   <button type="button" id="fotoTam" aria-label="Cambiar el tamaño del visor" title="Arrastra para cambiar el tamaño · doble toque: tamaño normal">⤢</button>
-  <div class="foto-img" id="fotoCaja"><img id="fotoImg" alt="Foto del camino más cercana al punto marcado"><iframe id="fotoGsv" hidden title="Street View de Google en el punto marcado" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe><iframe id="fotoGsv2" hidden title="Street View de Google en el punto marcado" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe><span id="fotoVacia" hidden>Sin fotos a menos de 50 m de este punto</span></div>
+  <div class="foto-img" id="fotoCaja"><img id="fotoImg" alt="Foto del camino más cercana al punto marcado"><iframe id="fotoGsv" hidden title="Street View de Google en el punto marcado" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe><iframe id="fotoGsv2" hidden title="Street View de Google en el punto marcado" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe><div id="fotoPano" class="fpano" hidden></div><div id="fotoPano2" class="fpano" hidden></div><span id="fotoVacia" hidden>Sin fotos a menos de 50 m de este punto</span></div>
   <div id="fotoFuentes" hidden></div>
   <p class="foto-meta" id="fotoMeta"></p>
   <div class="row">
@@ -1668,6 +1670,7 @@ function pintarFoto() {
     $('fotoImg').hidden = false;
     $('fotoImg').src = f.img;
   }
+  pintarFlecha();
   $('fotoAbrir').href = f.ver;
   const fecha = f.fecha ? new Date(f.fecha).toLocaleDateString('es-ES', { year: 'numeric', month: 'short' }) : '';
   $('fotoMeta').textContent = `${f.fuente} · a ${Math.round(f.dist)} m${fecha ? ' · ' + fecha : ''}` +
@@ -1676,13 +1679,22 @@ function pintarFoto() {
 // Street View en la ficha. Cada imagen es una página nueva de Google que tarda 1,5-2 s (blanco, negro, borroso y
 // nítido): se carga en el visor de detrás y se cambia cuando está lista, dejando mientras la anterior.
 // lat: lo que tarda en verse una imagen desde que se pide (s); en la reproducción se pide con esa antelación.
-const FGSV = { frente: 0, hay: false, busy: false, n: 0, url: '', pano: '', rumbo: 0, lat: 2.2, asentar: 1100, tope: 5000 };
-const fgsvVisor = k => $(k ? 'fotoGsv2' : 'fotoGsv');
+// Se usa el visor interactivo (Maps JavaScript API), que dice hacia dónde se mira; Google cobra por visor creado,
+// así que se crean dos la primera vez y se reutilizan siempre. Si no carga, queda el incrustado (iframe).
+// off: giro hecho con el dedo respecto a la ruta, que se mantiene en las imágenes siguientes de la reproducción.
+const FGSV = { frente: 0, hay: false, busy: false, n: 0, url: '', pano: '', rumbo: 0, lat: 2.2, asentar: 1100, asentarJs: 900, tope: 5000,
+  modo: '', G: null, rumbos: [0, 0], off: 0, pit: 0, zoom: 1, vista: null };
+const fgsvVisor = k => FGSV.modo === 'js' ? $(k ? 'fotoPano2' : 'fotoPano') : $(k ? 'fotoGsv2' : 'fotoGsv');
 const fgsvAviso = on => $('fotoCaja').classList.toggle('cargando', on);
+function fgsvDeFrente() { FGSV.off = 0; FGSV.pit = 0; FGSV.zoom = 1; }
 function fgsvVaciar() {
-  FGSV.n++; FGSV.busy = false; FGSV.hay = false; FGSV.url = FGSV.pano = '';
+  FGSV.n++; FGSV.busy = false; FGSV.hay = false; FGSV.url = FGSV.pano = ''; FGSV.vista = null;
   fgsvAviso(false);
-  for (const k of [0, 1]) { const v = fgsvVisor(k); v.hidden = true; v.classList.remove('frente'); v.onload = null; if (v.src && v.src !== 'about:blank') v.src = 'about:blank'; }
+  for (const id of ['fotoGsv', 'fotoGsv2', 'fotoPano', 'fotoPano2']) {
+    const v = $(id); v.hidden = true; v.classList.remove('frente'); v.onload = null;
+    if (/^fotoGsv/.test(id) && v.src && v.src !== 'about:blank') v.src = 'about:blank';
+  }
+  pintarFlecha();
 }
 // Deja de esperar la imagen que se estaba cargando y se queda con la que se ve
 function fgsvCancelar() {
@@ -1690,26 +1702,85 @@ function fgsvCancelar() {
   FGSV.n++; FGSV.busy = false; FGSV.url = FGSV.pano = '';
   fgsvAviso(false);
 }
+function fgsvCrearVisores() {
+  FGSV.modo = 'js';
+  FGSV.G = [0, 1].map(k => {
+    const G = new google.maps.StreetViewPanorama(fgsvVisor(k), { visible: true, addressControl: false, fullscreenControl: false, motionTracking: false,
+      motionTrackingControl: false, linksControl: false, clickToGo: false, showRoadLabels: false, panControl: false, enableCloseButton: false, zoomControl: false });
+    const enUso = () => FGSV.hay && k === FGSV.frente;
+    G.addListener('pov_changed', () => {
+      if (!enUso()) return;
+      const p = G.getPov();
+      FGSV.off = norm180(p.heading - FGSV.rumbos[k]); FGSV.pit = p.pitch; FGSV.vista = p.heading;
+      pintarFlecha();
+    });
+    G.addListener('zoom_changed', () => { if (enUso()) FGSV.zoom = G.getZoom(); });
+    return G;
+  });
+}
+function fgsvAEmbed() { fgsvVaciar(); FGSV.modo = 'embed'; FGSV.G = null; }
 function fgsvMostrar(f, rumbo, enMarcha) {
   const url = urlEmbedStreetView(f, rumbo);
   if (url === FGSV.url) return;
   // Reproduciendo, la misma panorámica mirando casi igual no merece otra carga
   if (enMarcha && f.pano && f.pano === FGSV.pano && Math.abs(angleDiff(FGSV.rumbo, rumbo || 0)) < 20) return;
-  const n = ++FGSV.n, k = FGSV.hay ? 1 - FGSV.frente : FGSV.frente, v = fgsvVisor(k), t0 = FOTOS.t0 || Date.now();
+  if (!FGSV.modo) {
+    const n0 = ++FGSV.n; FGSV.busy = true; fgsvAviso(true);
+    cargarMapsJs(claveGoogle()).then(() => { if (!FGSV.modo) fgsvCrearVisores(); }).catch(() => { if (!FGSV.modo) FGSV.modo = 'embed'; })
+      .then(() => { if (n0 === FGSV.n) { FGSV.busy = false; fgsvMostrar(f, rumbo, enMarcha); } });
+    return;
+  }
+  if (!enMarcha) fgsvDeFrente();
+  const n = ++FGSV.n, k = FGSV.hay ? 1 - FGSV.frente : FGSV.frente, v = fgsvVisor(k), t0 = FOTOS.t0 || Date.now(), js = FGSV.modo === 'js', G = js ? FGSV.G[k] : null;
   Object.assign(FGSV, { url, pano: f.pano || '', rumbo: rumbo || 0, busy: true });
+  FGSV.rumbos[k] = rumbo || 0;
   fgsvAviso(!enMarcha || !FGSV.hay);
+  const orientar = () => { G.setPov({ heading: norm360((rumbo || 0) + FGSV.off), pitch: FGSV.pit }); G.setZoom(FGSV.zoom); };
   const cambiar = () => {
-    if (n !== FGSV.n) return;
+    if (n !== FGSV.n || !FGSV.busy) return;
     v.onload = null;
+    if (js) orientar();            // con el giro que haya ahora, por si se ha movido mientras cargaba
     v.classList.add('frente'); fgsvVisor(1 - k).classList.remove('frente');
     FGSV.frente = k; FGSV.hay = true; FGSV.busy = false;
+    FGSV.vista = js ? G.getPov().heading : rumbo || 0;
+    pintarFlecha();
     fgsvAviso(false);
     FGSV.lat = Math.max(1, Math.min(5, FGSV.lat * 0.6 + (Date.now() - t0) / 1000 * 0.4));
   };
   v.hidden = false;
-  v.onload = () => setTimeout(cambiar, FGSV.asentar);   // la página ha llegado; falta que pinte la imagen
-  v.src = url;
+  if (js) {
+    const l = G.addListener('status_changed', () => {
+      google.maps.event.removeListener(l);
+      if (n !== FGSV.n) return;
+      if (G.getStatus() === 'OK') { orientar(); setTimeout(cambiar, FGSV.asentarJs); }
+      else { fgsvCancelar(); $('fotoMeta').textContent = 'Google no ha podido cargar esta imagen'; }
+    });
+    if (f.pano) G.setPano(f.pano); else G.setPosition({ lat: f.lat, lng: f.lon });
+    orientar();
+  } else {
+    v.onload = () => setTimeout(cambiar, FGSV.asentar);   // la página ha llegado; falta que pinte la imagen
+    v.src = url;
+  }
   setTimeout(cambiar, FGSV.tope);
+}
+
+/* Flecha en el mapa: desde el punto en el que estamos, hacia donde mira la imagen */
+const FLECHA = { m: null, pos: null, rumbo: null };
+function pintarFlecha() {
+  const f = FOTOS.lista[FOTOS.idx], t = FOTOS.track;
+  const h = $('fotoCard').hidden || !f ? null : f.gsv ? (FGSV.hay ? FGSV.vista : null) : Number.isFinite(f.rumbo) ? f.rumbo : null;
+  const q = PLAY.on ? PLAY.pos : t && S.pts ? S.pts[S.sel != null ? S.sel : t.i] : FOTOS.ll;
+  if (h == null || !q) { if (FLECHA.m && FLECHA.rumbo != null) FLECHA.m.remove(); FLECHA.rumbo = null; return; }
+  const nueva = FLECHA.rumbo == null;
+  FLECHA.rumbo = norm360(h); FLECHA.pos = [q.lon != null ? q.lon : q.lng, q.lat];
+  if (!FLECHA.m) {
+    const el = document.createElement('div');
+    el.className = 'flecha-vista';
+    el.innerHTML = '<svg viewBox="0 0 84 84" width="84" height="84" aria-hidden="true"><path d="M42 42 L18 9 A41 41 0 0 1 66 9 Z" fill="#fff" fill-opacity=".38"/><path d="M42 3 L55 27 L42 20 L29 27 Z" fill="#ff2fa0" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/></svg>';
+    FLECHA.m = new maplibregl.Marker({ element: el, anchor: 'center', rotationAlignment: 'map', pitchAlignment: 'map' });
+  }
+  FLECHA.m.setLngLat(FLECHA.pos).setRotation(FLECHA.rumbo);
+  if (nueva) FLECHA.m.addTo(map);
 }
 // Punto del track en el que se estará cuando la imagen haya cargado
 function idxAdelantado(i) {
@@ -1760,7 +1831,7 @@ function mostrarFotosTrack(i, opciones) {
 }
 $('fotoPrev').addEventListener('click', () => { if (FOTOS.lista.length) { FOTOS.idx = (FOTOS.idx - 1 + FOTOS.lista.length) % FOTOS.lista.length; pintarFoto(); } });
 $('fotoNext').addEventListener('click', () => { if (FOTOS.lista.length) { FOTOS.idx = (FOTOS.idx + 1) % FOTOS.lista.length; pintarFoto(); } });
-$('fotoCerrar').addEventListener('click', () => { fotoGrande(false); $('fotoCard').hidden = true; FOTOS.pedido++; if (PUNTO_FOTO) PUNTO_FOTO.remove(); });
+$('fotoCerrar').addEventListener('click', () => { fotoGrande(false); $('fotoCard').hidden = true; FOTOS.pedido++; if (PUNTO_FOTO) PUNTO_FOTO.remove(); pintarFlecha(); });
 // ⇄ Invertir: la imagen pasa a ocupar la pantalla y el mapa queda en un recuadro (y al revés)
 function fotoGrande(on) {
   const antes = document.body.classList.contains('foto-grande');
@@ -2246,7 +2317,7 @@ function cargarMapsJs(clave) {
   return GM_PROMESA;
 }
 // Si Google rechaza la clave para Maps JavaScript API, se pasa al Street View incrustado
-window.gm_authFailure = () => { if (SVF.modo === 'js') svfAModoEmbed('la clave no admite Maps JavaScript API'); };
+window.gm_authFailure = () => { if (FGSV.modo === 'js') { fgsvAEmbed(); if (!$('fotoCard').hidden && FOTOS.lista.length) pintarFoto(); } if (SVF.modo === 'js') svfAModoEmbed('la clave no admite Maps JavaScript API'); };
 
 function svfCapa(k) { return $(k ? 'svfB' : 'svfA'); }
 function svfCrearVisores() {
@@ -2415,7 +2486,7 @@ async function svfAbrir() {
   document.body.classList.add('sv-full');
   $('svBtn').classList.add('on'); $('svBtn').setAttribute('aria-pressed', 'true');
   fotoGrande(false);
-  $('fotoCard').hidden = true;
+  $('fotoCard').hidden = true; pintarFlecha();
   svfBotonFrente();
   svfBadge('Cargando Street View…');
   if (!SVF.modo) {
@@ -2927,6 +2998,8 @@ function playFrame(now) {
   const lon = a.lon + (b.lon - a.lon) * f, lat = a.lat + (b.lat - a.lat) * f;
   S.sel = i;
   PLAY.dot.setLngLat([lon, lat]);
+  PLAY.pos = { lon, lat };
+  if (FLECHA.rumbo != null) pintarFlecha();
   if (now - (PLAY.uiAt || 0) > 100) {      // perfil, panel y barra: 10 veces por segundo bastan
     PLAY.uiAt = now;
     drawMarker(i, true);
@@ -2952,6 +3025,8 @@ function startPlay() {
   cerrarVisita(); recuperarZoomTour();
   if (PLAY.speed > 0 && PLAY.x >= playAxis() - 1e-6) { PLAY.x = 0; reiniciarParadas(0, 1); }
   if (PLAY.speed < 0 && PLAY.x <= 1e-6) { PLAY.x = playAxis(); reiniciarParadas(PLAY.x, -1); }
+  fgsvDeFrente();       // la reproducción empieza mirando hacia donde va la ruta
+  { const q = S.pts[idxAtAxis(PLAY.x)]; PLAY.pos = { lon: q.lon, lat: q.lat }; }
   PLAY.on = true; PLAY.brg = null; PLAY.last = performance.now();
   document.body.classList.add('playing');
   $('playBtn').textContent = '❚❚'; $('playBtn').setAttribute('aria-label', 'Pausa');
@@ -2973,6 +3048,7 @@ function pausePlay(ended) {
   $('live').hidden = true;
   PLAY.dot.remove();
   if (S.sel != null) drawMarker(S.sel);
+  pintarFlecha();
   document.body.classList.remove('playing');
   $('playBtn').textContent = ended ? '↺' : '▶';
   $('playBtn').setAttribute('aria-label', ended ? 'Volver a reproducir' : 'Reproducir');
