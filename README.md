@@ -44,7 +44,8 @@ un punto y guardar el mapa de una ruta para usarla sin cobertura.
 - Con «Ir por calles con Street View» se llega a cada monumento por la calle con imagen de Google más cercana (hasta
   90 m), no por su punto central, y los metros sin imagen cuentan doble al elegir entre calles alternativas.
 - En los monumentos, con Street View activado, detrás de la imagen de Google se ven con ‹ › las fotos esféricas de
-  particulares a menos de 80 m, interiores incluidos, con el nombre de su autor.
+  particulares a menos de 80 m, interiores incluidos, con el nombre de su autor. Sin tope: un barrido por cuadrícula las
+  va añadiendo mientras se mira la ficha. En las demás fuentes van antes las de 360°.
 - «Recorrer interior» aparece en la ficha de los monumentos con panorámicas de interior enlazadas en Street View y las
   abre dentro de ella (visor incrustado, sin coste). Si solo hay fotos sueltas, el botón es «Fotos del interior».
 - La reproducción de una ruta turística se acerca a zoom de calle si el mapa está demasiado lejos (o pegado al suelo).

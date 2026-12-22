@@ -351,3 +351,29 @@ await test('FV35', 'Fotos: los ‹ › de una pestaña recorren solo esa fuente,
   eq(pasos.join(), '2,3,4,2,4', 'orden');
   assert(/Particulares · 3\/3/.test(app.el('fotoFuentes').innerHTML), 'marca por cuál va');
 });
+
+await test('TU23', 'Turismo: el barrido encuentra decenas de fotos de particulares, no solo 12, sin mover la que se mira', async () => {
+  // 49 fotos en cuadrícula de 9 m alrededor del monumento
+  const M = { lat: 37.01, lon: -3 }, kx = 111320 * Math.cos(37.01 * Math.PI / 180), F = [];
+  for (let x = -27; x <= 27; x += 9) for (let y = -27; y <= 27; y += 9) F.push({ id: `F${x}_${y}`, x, y });
+  let n = 0;
+  const f = u => { u = String(u); if (!/streetview/.test(u)) return red(u);
+    n++;
+    const [lat, lon] = /location=([-\d.]+),([-\d.]+)/.exec(u).slice(1).map(Number), r = +/radius=(\d+)/.exec(u)[1], x = (lon - M.lon) * kx, y = (lat - M.lat) * 110540;
+    const c = F.map(p => ({ p, d: Math.hypot(p.x - x, p.y - y) })).sort((a, b) => a.d - b.d)[0];
+    return c.d <= r ? resp({ status: 'OK', pano_id: c.p.id, copyright: '© Ana', location: { lat: M.lat + c.p.y / 110540, lng: M.lon + c.p.x / kx } }) : resp({ status: 'ZERO_RESULTS' }); };
+  const { app, a } = await paseo(f);
+  a.prefs.ovGsv = true; a.FGSV.modo = 'embed';
+  await a.mostrarFotosMonumento({ ...M, nombre: 'B' }, 50);
+  const antes = a.FOTOS.lista.length, vista = a.FOTOS.lista[a.FOTOS.idx];
+  for (let k = 0; k < 100 && !a.BARRIDO.cache.size; k++) await new Promise(r => setTimeout(r, 10));
+  assert(a.FOTOS.lista.length >= 47, `${antes} al abrir y ${a.FOTOS.lista.length} de 49 tras el barrido, con ${n} consultas`);
+  eq(new Set(a.FOTOS.lista.map(x => x.pano)).size, a.FOTOS.lista.length, 'sin repetir');
+  eq(a.FOTOS.lista[a.FOTOS.idx], vista, 'la foto que se mira no cambia');
+  assert(n < 1300, 'consultas: ' + n);
+  return { detail: `${antes} al abrir, ${a.FOTOS.lista.length} de 49 al terminar, ${n} consultas` };
+});
+await test('FV36', 'Fotos: entre las de otras fuentes van antes las de 360°', () => {
+  const { a } = abrir();
+  eq([{ id: 'plana' }, { id: '360', esferica: true }, { id: 'ajena', gsv: true, ajena: true }, { id: 'google', gsv: true }].sort((x, y) => a.rangoFoto(x) - a.rangoFoto(y)).map(f => f.id).join(), 'google,ajena,360,plana', 'orden');
+});

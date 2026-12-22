@@ -1659,19 +1659,19 @@ async function fotosPanoramax(ll, radio) {
     const img = (a.sd || a.thumb || a.hd || {}).href;
     if (!img) return null;
     return { fuente: 'Panoramax', id: f.id, lon: c[0], lat: c[1], img, fecha: pr.datetime,
-      rumbo: pr['view:azimuth'], ver: `https://api.panoramax.xyz/#focus=pic&pic=${encodeURIComponent(f.id)}` };
+      rumbo: pr['view:azimuth'], esferica: ((pr['pers:interior_orientation'] || {}).field_of_view || 0) >= 300, ver: `https://api.panoramax.xyz/#focus=pic&pic=${encodeURIComponent(f.id)}` };
   }).filter(Boolean);
 }
 async function fotosMapillary(ll, radio) {
   const b = cajaAlrededor(ll, radio).map(v => v.toFixed(6)).join(',');
   const r = await fetch(`https://graph.mapillary.com/images?access_token=${encodeURIComponent(prefs.mlyToken)}` +
-    `&fields=id,thumb_1024_url,captured_at,compass_angle,geometry&bbox=${b}&limit=20`);
+    `&fields=id,thumb_1024_url,captured_at,compass_angle,geometry,is_pano&bbox=${b}&limit=20`);
   if (r.status === 401 || r.status === 403) throw new Error('El token de Mapillary no es válido');
   if (!r.ok) throw new Error('Mapillary ' + r.status);
   const j = await r.json();
   return (j.data || []).map(f => f.geometry && f.thumb_1024_url ? {
     fuente: 'Mapillary', id: f.id, lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], img: f.thumb_1024_url,
-    fecha: f.captured_at ? new Date(f.captured_at).toISOString() : null, rumbo: f.compass_angle,
+    fecha: f.captured_at ? new Date(f.captured_at).toISOString() : null, rumbo: f.compass_angle, esferica: f.is_pano === true,
     ver: `https://www.mapillary.com/app/?pKey=${encodeURIComponent(f.id)}&focus=photo`
   } : null).filter(Boolean);
 }
@@ -1752,9 +1752,14 @@ function pintarFoto() {
   }
   pintarFlecha();
   $('fotoAbrir').href = f.ver;
+  pintarMetaFoto();
+}
+function pintarMetaFoto() {
+  const f = FOTOS.lista[FOTOS.idx], varias = FOTOS.lista.length > 1;
+  if (!f) return;
   const fecha = f.fecha ? new Date(f.fecha).toLocaleDateString('es-ES', { year: 'numeric', month: 'short' }) : '';
-  $('fotoMeta').textContent = `${f.ajena || f.autor ? 'Foto de ' + (f.autor || 'un particular') : f.fuente} · a ${Math.round(f.dist)} m${fecha ? ' · ' + fecha : ''}` +
-    (varias ? ` · ${FOTOS.idx + 1}/${FOTOS.lista.length}` : '');
+  $('fotoMeta').textContent = `${f.ajena || f.autor ? 'Foto de ' + (f.autor || 'un particular') : f.fuente} · a ${Math.round(f.dist)} m${f.esferica ? ' · 360°' : ''}${fecha ? ' · ' + fecha : ''}` +
+    (varias && !f.ajena ? ` · ${FOTOS.idx + 1}/${FOTOS.lista.length}` : '');
 }
 // Street View en la ficha. Cada imagen es una página nueva de Google que tarda 1,5-2 s (blanco, negro, borroso y
 // nítido): se carga en el visor de detrás y se cambia cuando está lista, dejando mientras la anterior.
@@ -1906,6 +1911,7 @@ async function mostrarFotos(ll, rumbo, { reproduccion = false, track = null, mir
   FOTOS.lista = lista; FOTOS.idx = 0;
   FOTOS.error = !lista.length && fallos.length ? 'No se pudo consultar: ' + fallos.join(' · ') : '';
   pintarFoto();
+  if (prefs.ovGsv && !reproduccion && track && (mira || lista.some(f => f.ajena))) completarAjenas(mira || { lat: ll.lat, lon: ll.lng }, n).catch(() => {});
 }
 function mostrarFotosTrack(i, opciones) {
   if (!S.pts || i == null || !S.pts[i]) return;
@@ -2271,10 +2277,62 @@ function panosAlrededor(v) {
   return p;
 }
 // Las de particulares, para la ficha de fotos. Se ven con ‹ › detrás de la de Google.
-async function fotosAjenas(v) {
-  return (await panosAlrededor(v)).filter(m => !m.oficial).slice(0, 12).map(m => ({ fuente: 'Street View de particulares', gsv: true, ajena: true,
-    id: m.pano, pano: m.pano, lat: m.lat, lon: m.lon, fecha: m.fecha, autor: m.autor, alMonumento: m.alMonumento,
-    ver: `https://www.google.com/maps/@?api=1&map_action=pano&pano=${encodeURIComponent(m.pano)}` }));
+const fotoAjena = m => ({ fuente: 'Street View de particulares', gsv: true, ajena: true, esferica: true, id: m.pano, pano: m.pano, lat: m.lat, lon: m.lon,
+  fecha: m.fecha, autor: m.autor, alMonumento: m.alMonumento, ver: `https://www.google.com/maps/@?api=1&map_action=pano&pano=${encodeURIComponent(m.pano)}` });
+async function fotosAjenas(v) { return (await panosAlrededor(v)).filter(m => !m.oficial).map(fotoAjena); }
+// Barrido completo, sin tope de fotos: cuadrícula de 20 m en 80 m a la redonda, y cada casilla con alguna foto se parte en
+// cuatro, dos veces, porque Google solo dice la más próxima al centro de cada una. Va avisando de lo
+// que encuentra con alHallar(). Los metadatos no se cobran; aun así se para en 1.200 consultas.
+const BARRIDO = { cache: new Map(), max: 1200, tareas: 10 };
+async function barridoPanos(v, vigente, alHallar) {
+  const clave = v.lat.toFixed(5) + ',' + v.lon.toFixed(5);
+  if (BARRIDO.cache.has(clave)) { alHallar(BARRIDO.cache.get(clave)); return; }
+  const kx = 111320 * Math.cos(v.lat * Math.PI / 180), cola = [], vistos = new Map();
+  for (let x = -70; x <= 70; x += 20) for (let y = -70; y <= 70; y += 20) if (Math.hypot(x, y) <= 88) cola.push({ x, y, h: 10 });
+  cola.sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));       // del monumento hacia fuera
+  let hechas = 0, activas = 0, fallos = 0, parado = false;
+  await new Promise(fin => {
+    const seguir = () => {
+      if (parado || !vigente() || hechas >= BARRIDO.max) cola.length = 0;
+      while (activas < BARRIDO.tareas && cola.length) { activas++; hechas++; casilla(cola.shift()).finally(() => { activas--; seguir(); }); }
+      if (!activas && !cola.length) fin();
+    };
+    const casilla = async c => {
+      let m;
+      try { m = await metadatosStreetView(v.lat + c.y / 110540, v.lon + c.x / kx, Math.ceil(c.h * 1.42), true); }
+      catch (e) { if (/clave|límite/.test(e.message) || ++fallos > 15) { parado = true; log('error', 'fotos', 'barrido de particulares: ' + e.message); } return; }
+      if (m.estado !== 'si') return;
+      const nueva = m.pano && !vistos.has(m.pano);
+      if (nueva) {
+        m.alMonumento = haversine(m, v); vistos.set(m.pano, m);
+        if (!m.oficial && m.alMonumento <= 80 && vigente()) alHallar([fotoAjena(m)]);
+      }
+      if (c.h >= 5) for (const dx of [-1, 1]) for (const dy of [-1, 1]) cola.push({ x: c.x + dx * c.h / 2, y: c.y + dy * c.h / 2, h: c.h / 2 });
+    };
+    seguir();
+  });
+  if (parado || !vigente()) return;
+  const todas = [...vistos.values()].filter(m => !m.oficial && m.alMonumento <= 80).map(fotoAjena).sort((a, b) => a.alMonumento - b.alMonumento);
+  BARRIDO.cache.set(clave, todas);
+  if (BARRIDO.cache.size > 60) BARRIDO.cache.delete(BARRIDO.cache.keys().next().value);
+  log('info', 'fotos', `${todas.length} fotos de particulares${v.nombre ? ' en ' + v.nombre : ''} (${hechas} consultas)`);
+}
+// Completa la pestaña de particulares mientras se mira la ficha, sin mover la foto que se está viendo
+function completarAjenas(v, n) {
+  const vigente = () => n === FOTOS.pedido && !$('fotoCard').hidden;
+  let pintar = 0;
+  return barridoPanos(v, vigente, nuevas => {
+    if (!vigente()) return;
+    const ya = new Set(FOTOS.lista.map(f => f.pano)), l = nuevas.filter(f => !ya.has(f.pano));
+    if (!l.length) return;
+    for (const f of l) f.dist = haversine({ lat: FOTOS.ll.lat, lon: FOTOS.ll.lng }, f);
+    const actual = FOTOS.lista[FOTOS.idx];
+    let k = FOTOS.lista.findIndex(f => rangoFoto(f) > 1); if (k < 0) k = FOTOS.lista.length;
+    FOTOS.lista.splice(k, 0, ...l);
+    if (!actual) { FOTOS.idx = 0; pintarFoto(); return; }
+    FOTOS.idx = FOTOS.lista.indexOf(actual);
+    if (!pintar) pintar = setTimeout(() => { pintar = 0; if (vigente()) { pintarFuentes(); pintarMetaFoto(); } }, 400);
+  });
 }
 // Interior de un monumento: [{ pano, autor, recorrido, rumbo }]. Es interior lo que cae dentro de un edificio del mapa
 // y Google no da como exterior en ese mismo sitio. recorrido: la panorámica está enlazada con otras y se puede andar por ellas; de cada autor se
@@ -2299,8 +2357,8 @@ async function interioresDe(v) {
   const autores = new Set();
   return out.filter(m => { if (!m.recorrido) return true; if (autores.has(m.autor)) return false; autores.add(m.autor); return true; }).slice(0, 12);
 }
-// Orden de las fuentes: la calle de Google, las de particulares y el resto
-const rangoFoto = f => f.ajena ? 1 : f.gsv ? 0 : 2;
+// Orden de las fuentes: la calle de Google, las esféricas de particulares, las de 360° de otras fuentes y el resto
+const rangoFoto = f => f.ajena ? 1 : f.gsv ? 0 : f.esferica ? 2 : 3;
 // Imágenes de un monumento, desde el punto de la ruta en el que se para
 function mostrarFotosMonumento(v, i) {
   const p = S.pts[i];
