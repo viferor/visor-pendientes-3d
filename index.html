@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, viewport-fit=cover">
 <title>Visor de Pendientes 3D</title>
 <meta name="theme-color" content="#0d1210">
 <meta name="description" content="Visualiza tracks GPX en 3D sobre satélite coloreados por pendiente y dibuja rutas para tu ciclocomputador.">
@@ -38,7 +38,8 @@ html,body{height:100%;margin:0}
 /* Nada puede sobresalir a lo ancho: un elemento más ancho que la ventana deja el mapa corto y
    aparece una franja sin pintar a la derecha (visto en un móvil de 360 px). */
 html{overflow-x:hidden}
-body{background:var(--panel-solid);color:var(--text);font:14px/1.45 var(--body);overflow:hidden;overflow-x:hidden;max-width:100vw;width:100%}
+body{background:var(--panel-solid);color:var(--text);font:14px/1.45 var(--body);overflow:hidden;max-width:100vw;width:100%;
+  position:fixed;inset:0}   /* recorta lo que quede fuera al girar: si no, el navegador aleja la página entera y no llena la pantalla */
 body.no-profile{--profile-h:0px}
 #map{position:absolute;inset:0;width:100%;height:100%}
 /* El lienzo de MapLibre nunca debe pasarse del contenedor */
@@ -159,6 +160,7 @@ body.ver-nombres .visita span{display:block}
 /* Ficha del monumento: plegada (foto pequeña y botones) para dejar ver el mapa; desplegada, con el texto */
 #visitaCard{position:absolute;left:12px;right:12px;margin:0 auto;max-width:460px;bottom:calc(var(--profile-h) + var(--safe-area-inset-bottom, env(safe-area-inset-bottom,0px)) + 30px);
   z-index:9;display:flex;flex-direction:column;gap:10px;padding:12px;background:var(--panel-solid);border:1px solid var(--line);border-radius:12px;max-height:min(62vh, calc(100% - var(--profile-h) - 110px))}
+body.foto-grande #visitaCard{bottom:calc(var(--profile-h) + var(--safe-area-inset-bottom, env(safe-area-inset-bottom,0px)) + 76px)}
 #visitaCab{display:flex;gap:12px;align-items:flex-start}
 #visitaMini{flex:none;width:76px;height:76px;border-radius:7px;object-fit:cover;background:rgba(255,255,255,.06)}
 #visitaCab div{flex:1;min-width:0}
@@ -385,6 +387,7 @@ body.layout .movable *{pointer-events:none}
         <select id="tourRadio"><option value="1.5">Centro (1,5 km)</option><option value="3">Ciudad (3 km)</option><option value="6">Alrededores (6 km)</option></select>
       </div>
       <label class="check"><input type="checkbox" id="tourCircular"> Volver al punto de salida</label>
+      <label class="check"><input type="checkbox" id="tourSv"> Ir por calles con Street View</label>
       <label class="check"><input type="checkbox" id="tourParar"> Parar en cada monumento al reproducir</label>
       <p class="hint" id="tourMsg" role="status">Escribe una ciudad y se crea el recorrido por sus monumentos más conocidos.</p>
       <div id="tourCiudades" hidden></div>
@@ -702,7 +705,7 @@ const WMT = /\.vercel\.app$/.test(location.hostname) ? location.origin + '/wmt' 
 const CAT = /\.vercel\.app$/.test(location.hostname) ? location.origin + '/catastro' : 'https://ovc.catastro.meh.es';
 // Servicios WMS de la REDIAM (Junta de Andalucía), también a través de Vercel
 const RED = /\.vercel\.app$/.test(location.hostname) ? location.origin + '/rediam' : 'https://www.juntadeandalucia.es/medioambiente/mapwms';
-const prefs = Object.assign({ exag: 1.5, labels: true, profile: true, alpha: 86, route: 'bike', seglen: 'auto', basemap: 'sat', follow: true, arrows: true, arrowStep: 'auto', playAlpha: 86, ovMtb: false, ovHike: false, ovLite: false, cyclosmAlpha: 100, ovNames: true, ovEdif: true, ovCat: false, catAlpha: 80, ovVvpp: false, ovMontes: false, ovCatRuta: true, ovPano: false, ovMly: false, mlyToken: '', ovGsv: false, gKey: '', player: true, svOff: 0, svPit: 0, svZoom: 1, tourModo: 'foot', tourN: 12, tourRadio: 3, tourCircular: true, tourParar: true },
+const prefs = Object.assign({ exag: 1.5, labels: true, profile: true, alpha: 86, route: 'bike', seglen: 'auto', basemap: 'sat', follow: true, arrows: true, arrowStep: 'auto', playAlpha: 86, ovMtb: false, ovHike: false, ovLite: false, cyclosmAlpha: 100, ovNames: true, ovEdif: true, ovCat: false, catAlpha: 80, ovVvpp: false, ovMontes: false, ovCatRuta: true, ovPano: false, ovMly: false, mlyToken: '', ovGsv: false, gKey: '', player: true, svOff: 0, svPit: 0, svZoom: 1, tourModo: 'foot', tourN: 12, tourRadio: 3, tourCircular: true, tourParar: true, tourSv: true },
   (() => { try { return JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch (e) { return {}; } })());
 function savePrefs() { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (e) {} }
 
@@ -1617,11 +1620,12 @@ async function fotosCerca(ll, radio = 50, alLlegarGoogle = null) {
   if (prefs.ovMly && prefs.mlyToken) tareas.push(fotosMapillary(ll, radio));
   if (alLlegarGoogle && prefs.ovGsv && tareas.length > 1) tareas[0].then(l => {
     for (const f of l) f.dist = haversine({ lat: ll.lat, lon: ll.lng }, f);
-    alLlegarGoogle(l.filter(f => f.dist <= radio));
+    alLlegarGoogle(l);
   }).catch(() => {});
   const res = await Promise.allSettled(tareas);
   const fallos = res.filter(x => x.status === 'rejected').map(x => String(x.reason && x.reason.message || x.reason));
   const lista = res.filter(x => x.status === 'fulfilled').flatMap(x => x.value);
+  if (FOTOS.track) radio = Math.max(radio, 90);      // el límite ya lo ha puesto la búsqueda en la calle
   for (const f of lista) f.dist = haversine({ lat: ll.lat, lon: ll.lng }, f);
   // Street View de Google va siempre primero (es una panorámica que se puede girar); el resto, por distancia
   return { lista: lista.filter(f => f.dist <= radio).sort((a, b) => (a.gsv ? 0 : 1) - (b.gsv ? 0 : 1) || a.dist - b.dist), fallos };
@@ -2051,21 +2055,38 @@ async function metadatosStreetView(lat, lon, radio = 40) {
     throw new Error('Street View: ' + (j.status || r.status));
   } finally { if (to) clearTimeout(to); }
 }
-// Panorámica de la calle para el punto i del track. Google mezcla las del coche con fotos esféricas que suben
-// particulares y negocios (portales, bares, patios), a menudo mal orientadas; las suyas llevan «© Google». Si la
-// más cercana es de otro autor, se prueba un poco antes y un poco después en la ruta. Las consultas no se cobran.
-const SV_RADIO_RUTA = 30;     // más lejos ya suele ser otra calle
-async function panoramaDeCalle(i) {
-  const p = S.pts[i], tot = S.pts[S.pts.length - 1].d;
-  let m = await metadatosStreetView(p.lat, p.lon, SV_RADIO_RUTA);
-  if (m.estado !== 'si' || m.oficial) return m;
-  for (const s of [15, -15, 30, -30]) {
-    if (p.d + s < 0 || p.d + s > tot) continue;
-    const q = puntoEn(p.d + s);
-    m = await metadatosStreetView(q.lat, q.lon, 20);
-    if (m.estado === 'si' && m.oficial) return m;
-  }
-  return { estado: 'no' };
+// Panorámica de Google más cercana a un punto, a max metros como mucho; null si no hay. Google solo contesta con la
+// más próxima, y en el centro de una ciudad suele ser una foto esférica de un particular o un negocio (portales, bares,
+// patios); las de Google llevan «© Google». Si la primera es ajena se pregunta también alrededor del punto. Los
+// metadatos no se cobran.
+const SV_OFICIAL = new Map();
+function oficialCerca(lat, lon, max = 45) {
+  const clave = lat.toFixed(5) + ',' + lon.toFixed(5) + ',' + max;
+  if (SV_OFICIAL.has(clave)) return SV_OFICIAL.get(clave);
+  const p = (async () => {
+    const m = await metadatosStreetView(lat, lon, max);
+    if (m.estado !== 'si') return null;                 // ni de Google ni de nadie
+    if (m.oficial) return m;
+    const kx = 111320 * Math.cos(lat * Math.PI / 180), puntos = [];
+    const anillo = (r, n, radio) => { for (let k = 0; k < n; k++) { const a = k * 2 * Math.PI / n; puntos.push([lat + r * Math.cos(a) / 110540, lon + r * Math.sin(a) / kx, radio]); } };
+    if (max <= 30) anillo(max * 0.6, 4, Math.round(max * 0.6));
+    else { anillo(26, 6, 18); if (max > 50) anillo(60, 10, 24); }
+    const res = await Promise.all(puntos.map(q => metadatosStreetView(...q)));
+    let mejor = null;
+    for (const x of res) if (x.estado === 'si' && x.oficial) {
+      const dist = haversine({ lat, lon }, x);
+      if (dist <= max && (!mejor || dist < mejor.dist)) mejor = { ...x, dist };
+    }
+    return mejor;
+  })();
+  SV_OFICIAL.set(clave, p);
+  p.catch(() => SV_OFICIAL.delete(clave));
+  if (SV_OFICIAL.size > 4000) SV_OFICIAL.delete(SV_OFICIAL.keys().next().value);
+  return p;
+}
+// Imagen de la calle para el punto i del track (en la parada de un monumento se busca algo más lejos)
+async function panoramaDeCalle(i, max = 45) {
+  return (await oficialCerca(S.pts[i].lat, S.pts[i].lon, max)) || { estado: 'no' };
 }
 // Posición exacta a d metros del inicio (los puntos del track pueden estar a 20 m unos de otros)
 function puntoEn(d) {
@@ -2097,7 +2118,7 @@ function rumboCalle(i, dir = 1, foto = null) {
 }
 async function fotosGoogle(ll, radio) {
   const enRuta = FOTOS.track && S.pts && S.pts[FOTOS.track.i];
-  const m = enRuta ? await panoramaDeCalle(FOTOS.track.i) : await metadatosStreetView(ll.lat, ll.lng, Math.min(50, radio));
+  const m = enRuta ? await panoramaDeCalle(FOTOS.track.i, FOTOS.mira ? 90 : 45) : await metadatosStreetView(ll.lat, ll.lng, Math.min(50, radio));
   if (m.estado !== 'si') return [];
   return [{ fuente: 'Google Street View', gsv: true, id: m.pano || `${m.lat},${m.lon}`, pano: m.pano, lat: m.lat, lon: m.lon,
     fecha: m.fecha, ver: enlaceStreetView(m.lat, m.lon, FOTOS.rumbo) }];
@@ -2163,7 +2184,7 @@ async function comprobarStreetViewRuta() {
       const it = cola.shift(), ck = it.lat.toFixed(4) + ',' + it.lon.toFixed(4);
       if (GSV.cache.has(ck)) it.ok = GSV.cache.get(ck);
       else {
-        try { const m = await metadatosStreetView(it.lat, it.lon); it.ok = m.estado === 'si' && m.oficial; GSV.cache.set(ck, it.ok); }
+        try { it.ok = !!(await oficialCerca(it.lat, it.lon, 45)); GSV.cache.set(ck, it.ok); }
         catch (e) { if (/clave|límite/.test(e.message)) GSV.denegada = e.message; }
       }
       if (++hechas % 8 === 0 && gen === GSV.gen) pintarStreetViewRuta(false);
@@ -2450,7 +2471,7 @@ async function svfManual(sentido) {
       if (d < 0 || d > total) break;
       const p = S.pts[idxAt(d)];
       let m;
-      try { m = await metadatosStreetView(p.lat, p.lon, 20); } catch (e) { svfBadge(e.message); return; }
+      try { m = (await oficialCerca(p.lat, p.lon, 25)) || { estado: 'no' }; } catch (e) { svfBadge(e.message); return; }
       if (!SVF.on) return;
       if (m.estado === 'si' && m.oficial && m.pano && m.pano !== SVF.pano) {
         const i = idxAt(d);
@@ -3234,6 +3255,7 @@ let encuadrePendiente = null, encuadreTimer = null;
 // sin pintar (el «margen negro» que se veía en el móvil) y los encuadres salen desplazados. Se avisa a
 // MapLibre del tamaño real al arrancar, al girar el móvil, al abrir/cerrar el perfil y al plegar el panel.
 function ajustarTamanoMapa() {
+  MOVABLE.forEach(placeMovable); aplicarVentanaMapa(); aplicarTamFoto();   // con las medidas definitivas tras el giro
   try { map.resize(); } catch (e) {}
   drawProfile();
 }
@@ -3599,8 +3621,38 @@ async function matrizDistancias(puntos, modo) {
     return i === j ? 0 : typeof v === 'number' && isFinite(v) ? v : haversine(a, b) * 1.35;
   }));
 }
-// Devuelve { orden, coords, largo, repetido }
-async function rutaTuristica(puntos, modo, circular, vigente = () => true, aviso = () => {}) {
+// Trabaja sobre una lista con n tareas a la vez
+async function enParalelo(lista, n, fn) {
+  let k = 0;
+  await Promise.all(Array.from({ length: Math.min(n, lista.length) }, async () => { while (k < lista.length) { const i = k++; await fn(lista[i], i); } }));
+}
+// A cada monumento se llega por la calle con imagen de Street View más cercana (hasta 90 m), no por su punto central,
+// que cae dentro del edificio: la ruta entraba en la iglesia y se separaba de la calle que tiene imágenes.
+async function buscarAccesos(monumentos) {
+  await enParalelo(monumentos, 6, async m => {
+    const q = await oficialCerca(m.lat, m.lon, 90);
+    m.acceso = q ? { lat: q.lat, lon: q.lon } : null;
+  });
+}
+// Trozos de un trayecto sin Street View: { metros, huecos: [{ m, lat, lon }] } con el punto medio de cada uno
+async function sinImagen(coords) {
+  const pts = densify(coords, 10), M = [];
+  let d = 0, sig = 0;
+  for (let i = 0; i < pts.length; i++) { if (i) d += haversine(pts[i - 1], pts[i]); if (d >= sig) { M.push({ lat: pts[i].lat, lon: pts[i].lon, d }); sig = d + 40; } }
+  await enParalelo(M, 10, async q => { q.ok = !!(await oficialCerca(q.lat, q.lon, 20)); });
+  const huecos = [];
+  let metros = 0;
+  for (let i = 0; i < M.length; i++) {
+    if (M[i].ok) continue;
+    let j = i; while (j + 1 < M.length && !M[j + 1].ok) j++;
+    const m = Math.min(d, M[j].d + 20) - Math.max(0, M[i].d - 20), medio = M[(i + j) >> 1];
+    metros += m; huecos.push({ m, lat: medio.lat, lon: medio.lon });
+    i = j;
+  }
+  return { metros, huecos };
+}
+// Devuelve { orden, coords, largo, repetido, sinSv } (sinSv: metros sin Street View, o null si no se ha mirado)
+async function rutaTuristica(puntos, modo, circular, vigente = () => true, aviso = () => {}, conSv = false) {
   const M = await matrizDistancias(puntos, modo);
   if (!vigente()) return null;
   const orden = ordenVisitas(M, circular), paradas = orden.map(i => puntos[i]);
@@ -3613,32 +3665,56 @@ async function rutaTuristica(puntos, modo, circular, vigente = () => true, aviso
   // Trayectos que repiten calle, del que más al que menos: se buscan alternativas. Cada metro repetido
   // cuenta doble, así que solo se da un rodeo si es más corto que la calle que evita pisar otra vez.
   const otros = i => legs.filter((_, k) => k !== i);
-  const coste = (c, i) => largoDe(c) + metrosRepetidos(c, otros(i));
-  const conRepes = legs.map((l, i) => ({ i, m: metrosRepetidos(l, otros(i)) })).filter(x => x.m > 60).sort((a, b) => b.m - a.m);
+  // Lo mismo con los metros sin Street View, si se pide y Google contesta.
+  const SV = new Map();
+  const mirarSv = async c => {
+    if (!conSv || SV.has(c)) return;
+    try { SV.set(c, await sinImagen(c)); } catch (e) { conSv = false; SV.clear(); }
+  };
+  const sinSv = c => (SV.get(c) || { metros: 0 }).metros;
+  if (conSv) { aviso('Comprobando qué calles tienen Street View…'); for (const l of legs) await mirarSv(l); if (!vigente()) return null; }
+  const coste = (c, i) => largoDe(c) + metrosRepetidos(c, otros(i)) + sinSv(c);
+  const mejorable = i => metrosRepetidos(legs[i], otros(i)) > 60 || sinSv(legs[i]) > 80;
+  const porMejorar = legs.map((l, i) => ({ i, m: metrosRepetidos(l, otros(i)) + sinSv(l) })).filter(x => mejorable(x.i)).sort((a, b) => b.m - a.m);
   let consultas = 0;
-  for (const { i } of conRepes) {
-    if (consultas >= TUR_MAX_CONSULTAS) break;
-    if (metrosRepetidos(legs[i], otros(i)) <= 60) continue;   // ya lo ha resuelto el cambio de otro trayecto
+  const tope = TUR_MAX_CONSULTAS + (conSv ? 6 : 0);
+  for (const { i } of porMejorar) {
+    if (consultas >= tope) break;
+    if (!mejorable(i)) continue;   // ya lo ha resuelto el cambio de otro trayecto
     const a = paradas[i], b = paradas[i + 1], w = 0.25, kx = Math.cos(a.lat * Math.PI / 180);
     const dx = (b.lon - a.lon) * kx, dy = b.lat - a.lat, medio = s => ({ lon: (a.lon + b.lon) / 2 - s * w * dy / kx, lat: (a.lat + b.lat) / 2 + s * w * dx });
     // Alternativas propias de OSRM y, si no mejoran, pasar por la calle de al lado (a un lado y a otro)
-    for (const intento of [[a, b], [a, medio(1), b], [a, medio(-1), b]]) {
-      if (consultas >= TUR_MAX_CONSULTAS) break;
+    const intentos = [[a, b]];
+    // Donde falta imagen, se prueba a pasar por la calle de al lado que sí la tiene
+    if (sinSv(legs[i]) > 80) {
+      const vias = [];
+      for (const h of SV.get(legs[i]).huecos.filter(x => x.m > 40).slice(0, 4)) { const q = await oficialCerca(h.lat, h.lon, 90).catch(() => null); if (q) vias.push({ lat: q.lat, lon: q.lon }); }
+      if (vias.length) intentos.unshift([a, ...vias, b]);
+    }
+    if (metrosRepetidos(legs[i], otros(i)) > 60) intentos.push([a, medio(1), b], [a, medio(-1), b]);
+    for (const intento of intentos) {
+      if (consultas >= tope) break;
       consultas++;
-      aviso(`Buscando calles sin repetir… (${consultas})`);
+      aviso(`Buscando mejores calles… (${consultas})`);
       await new Promise(r => setTimeout(r, TUR.espera));       // el servidor público pide 1 consulta por segundo
       let res;
       try { res = await turJson(OSRM_TUR('route', modo, intento, 'overview=full&geometries=geojson' + (intento.length === 2 ? '&alternatives=3' : '')), 15000, 'OSRM'); } catch (e) { continue; }
       if (!vigente()) return null;
       const antes = coste(legs[i], i);
-      for (const r of res.routes || []) if (r.geometry && r.geometry.coordinates.length > 1 && coste(r.geometry.coordinates, i) < coste(legs[i], i) - 1) legs[i] = r.geometry.coordinates;
-      if (coste(legs[i], i) < antes) break;
+      for (const r of res.routes || []) {
+        const c = r.geometry && r.geometry.coordinates;
+        if (!c || c.length < 2) continue;
+        await mirarSv(c);
+        if (coste(c, i) < coste(legs[i], i) - 1) legs[i] = c;
+      }
+      if (!vigente()) return null;
+      if (coste(legs[i], i) < antes && !mejorable(i)) break;
     }
   }
   const coords = [];
   for (const l of legs) for (const c of l) { const u = coords[coords.length - 1]; if (!u || u[0] !== c[0] || u[1] !== c[1]) coords.push(c); }
   if (coords.length < 2) throw new Error('Los monumentos elegidos están en el mismo sitio.');
-  return { orden, coords, largo: largoDe(coords), repetido: metrosRepetidos(coords) };
+  return { orden, coords, largo: largoDe(coords), repetido: metrosRepetidos(coords), sinSv: conSv ? legs.reduce((s, l) => s + sinSv(l), 0) : null };
 }
 
 /* Monumentos en el mapa */
@@ -3733,7 +3809,7 @@ function paradasTour() {
   let ant = new Float64Array(n);
   for (const v of S.visitas) {
     const act = new Float64Array(n), de = new Int32Array(n);
-    for (let p = 0, b = 0; p < n; p++) { if (ant[p] < ant[b]) b = p; de[p] = b; act[p] = ant[b] + haversine(S.pts[p], v); }
+    for (let p = 0, b = 0; p < n; p++) { if (ant[p] < ant[b]) b = p; de[p] = b; act[p] = ant[b] + haversine(S.pts[p], v.acceso || v); }
     atras.push(de); ant = act;
   }
   let p = 0;
@@ -3770,7 +3846,7 @@ function pararEnMonumento(p) {
   // La cámara se acerca al monumento, dejándolo por encima de la ficha; al seguir se recupera el zoom
   const z = map.getZoom(), cerca = Math.max(z, 17);
   TUR.zoom = cerca > z ? { antes: z, cerca } : null;
-  map.easeTo({ center: [v.lon, v.lat], zoom: cerca, offset: [0, -Math.round(window.innerHeight * 0.14)], duration: 1400 });
+  map.easeTo({ center: [v.lon, v.lat], zoom: cerca, offset: [0, document.body.classList.contains('foto-grande') ? 0 : -Math.round(window.innerHeight * 0.14)], duration: 1400 });
 }
 // Vuelve al zoom de antes de la parada, salvo que se haya cambiado a mano mientras tanto
 function recuperarZoomTour() {
@@ -3823,16 +3899,21 @@ async function crearRutaTuristica() {
   // La salida, si es circular, es el monumento más cercano al centro
   sel.sort((a, b) => haversine(TUR.ciudad, a) - haversine(TUR.ciudad, b));
   try {
-    const r = await rutaTuristica(sel, prefs.tourModo, prefs.tourCircular, vigente, turMsg);
+    let conSv = prefs.tourSv !== false;
+    for (const m of sel) m.acceso = null;
+    if (conSv) try { await buscarAccesos(sel); } catch (e) { conSv = false; }     // sin clave o sin cupo: ruta normal
+    if (!vigente()) return;
+    const r = await rutaTuristica(sel.map(m => m.acceso || m), prefs.tourModo, prefs.tourCircular, vigente, turMsg, conSv);
     if (!r || !vigente()) return;
     TUR.orden = r.orden.map(i => sel[i]);
-    const visitas = TUR.orden.map(({ id, nombre, desc, lat, lon, junto }) => ({ id, nombre, desc, lat, lon, junto }));
+    const visitas = TUR.orden.map(({ id, nombre, desc, lat, lon, junto, acceso }) => ({ id, nombre, desc, lat, lon, junto, acceso }));
     TUR.cargando = true;
     let carga;
     try { carga = loadTrack(`${TUR.ciudad.nombre} turística`, densify(r.coords, 20), true, '', visitas); }
     finally { TUR.cargando = false; }     // loadTrack lo consulta nada más empezar
     TUR.resumen = `${sel.length} visitas · ${(r.largo / 1000).toLocaleString('es-ES', { maximumFractionDigits: 1 })} km · ` +
-      (r.repetido < 50 ? 'sin repetir calles' : `${fmtInt(r.repetido)} m repetidos (${Math.round(r.repetido / r.largo * 100)} %)`);
+      (r.repetido < 50 ? 'sin repetir calles' : `${fmtInt(r.repetido)} m repetidos (${Math.round(r.repetido / r.largo * 100)} %)`) +
+      (r.sinSv == null ? '' : ` · ${Math.round(100 * (1 - Math.min(1, r.sinSv / r.largo)))} % con Street View`);
     turMsg(TUR.resumen);
     $('tourRecalcular').hidden = true;
     pintarListaTour();
@@ -3884,7 +3965,7 @@ $('startTour').addEventListener('click', () => { abrirTour(); $('tourCiudad').fo
 $('tourCerrar').addEventListener('click', cerrarTour);
 $('tourForm').addEventListener('submit', e => { e.preventDefault(); $('tourCiudad').blur(); buscarTour(); });
 $('tourRecalcular').addEventListener('click', crearRutaTuristica);
-$('tourN').value = String(prefs.tourN); $('tourRadio').value = String(prefs.tourRadio); $('tourCircular').checked = !!prefs.tourCircular; $('tourParar').checked = prefs.tourParar !== false;
+$('tourN').value = String(prefs.tourN); $('tourRadio').value = String(prefs.tourRadio); $('tourCircular').checked = !!prefs.tourCircular; $('tourParar').checked = prefs.tourParar !== false; $('tourSv').checked = prefs.tourSv !== false;
 const turPendiente = () => { savePrefs(); if (TUR.cand.length) $('tourRecalcular').hidden = false; };
 $('tourN').addEventListener('change', e => { prefs.tourN = +e.target.value; TUR.cand.forEach((m, i) => { m.sel = i < prefs.tourN; }); if (TUR.cand.length) pintarListaTour(); turPendiente(); });
 $('tourRadio').addEventListener('change', e => { prefs.tourRadio = +e.target.value; savePrefs(); if (TUR.ciudad) elegirCiudad(TUR.ciudad); });
@@ -3892,6 +3973,7 @@ $('tourCircular').addEventListener('change', e => { prefs.tourCircular = e.targe
 document.querySelectorAll('[data-tour]').forEach(b => b.addEventListener('click', () => { prefs.tourModo = b.dataset.tour; syncTour(); turPendiente(); }));
 // Pliega el panel y encuadra: en el móvil el panel tapa casi todo el mapa
 $('tourVer').addEventListener('click', () => { if ($('collapse').getAttribute('aria-expanded') === 'true') $('collapse').click(); setTimeout(() => fitRoute(), 60); });
+$('tourSv').addEventListener('change', e => { prefs.tourSv = e.target.checked; turPendiente(); });
 $('tourParar').addEventListener('change', e => { prefs.tourParar = e.target.checked; savePrefs(); });
 $('tourGpx').addEventListener('click', () => $('exportGpx').click());
 $('tourCompartir').addEventListener('click', () => $('shareGpx').click());

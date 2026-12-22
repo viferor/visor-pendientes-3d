@@ -174,3 +174,35 @@ await test('TU13', 'Turismo: la ficha trae el resumen y la foto de Wikipedia, y 
   eq(app.el('visitaWiki').href, 'https://es.wikipedia.org/wiki/Torre_B', 'enlace');
   eq(a.parseGPX(a.buildGPX('x', a.S.raw.pts.map(p => ({ ...p, e: 1 })), a.S.visitas)).visitas[1].id, 'Q2', 'el GPX conserva el identificador');
 });
+
+/* Trazado por calles con Street View: calle con imagen en lon = 0; el resto, sin ella salvo fotos de particulares */
+const kLon = 111320, svCalle = (u, ajenas = true) => {
+  const [lat, lon] = /location=([-\d.]+),([-\d.]+)/.exec(u).slice(1).map(Number), r = +/radius=(\d+)/.exec(u)[1];
+  if (ajenas && Math.abs(lon - 0.0004) < 0.00005) return resp({ status: 'OK', pano_id: 'BAR', copyright: '© Bar', location: { lat, lng: lon } });
+  if (Math.abs(lon) * kLon <= r) return resp({ status: 'OK', pano_id: 'G' + lat.toFixed(4), copyright: '© Google', location: { lat, lng: 0 } });
+  return resp({ status: 'ZERO_RESULTS' });
+};
+await test('TU15', 'Turismo: encuentra la imagen de Google aunque lo más cercano sea una foto de un particular', async () => {
+  const { a } = abrir(u => /streetview/.test(String(u)) ? svCalle(String(u)) : red(u));
+  const m = await a.oficialCerca(0.001, 0.0004, 90);     // a 44 m de la calle, rodeado de fotos ajenas
+  assert(m && /^G/.test(m.pano), 'la de la calle: ' + JSON.stringify(m));
+  near(m.dist, 46, 5, 'metros');
+  eq(await a.oficialCerca(0.001, 0.01, 90), null, 'donde no hay nada, null');
+  const lista = [{ lat: 0.001, lon: 0.0004 }];
+  await a.buscarAccesos(lista);
+  near(lista[0].acceso.lon, 0, 1e-6, 'se llega al monumento por la calle con imágenes');
+});
+await test('TU16', 'Turismo: el trazado pasa por la calle con Street View si el rodeo compensa', async () => {
+  const P = [{ lon: 0, lat: 0 }, { lon: 0, lat: 0.004 }];
+  // La ruta directa va por una calle paralela a 60 m sin imágenes; pasando por la buena se va recto por ella
+  const fuera = [[0, 0], [0.00054, 0], [0.00054, 0.004], [0, 0.004]];
+  const f = u => { u = String(u);
+    if (/streetview/.test(u)) return svCalle(u, false);
+    if (u.includes('/table/')) return osrm(u);
+    if (u.includes('steps=true')) return resp({ code: 'Ok', routes: [{ legs: [{ steps: [{ geometry: { coordinates: fuera } }] }] }] });
+    const p = puntosUrl(u); return resp({ code: 'Ok', routes: [{ geometry: { coordinates: p.length > 2 ? p : fuera } }] }); };
+  const { a } = abrir(f), sin = await a.rutaTuristica(P, 'foot', false), con = await a.rutaTuristica(P, 'foot', false, undefined, undefined, true);
+  assert(sin.coords.some(c => c[0] > 0.0005), 'sin la opción, la ruta de OSRM');
+  assert(con.coords.every(c => Math.abs(c[0]) < 0.0001), 'con ella, por la calle con imágenes: ' + JSON.stringify(con.coords));
+  eq(con.sinSv, 0, 'todo con imagen');
+});
