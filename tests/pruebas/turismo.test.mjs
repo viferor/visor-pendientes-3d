@@ -1,0 +1,118 @@
+// Pruebas de la familia «turismo»: ciudad → monumentos → orden más corto → calles sin repetir
+import { test, eq, near, assert, loadApp } from '../comun.mjs';
+
+const resp = (obj, status = 200) => ({ ok: status < 400, status, json: async () => obj, text: async () => JSON.stringify(obj), clone() { return this; } });
+// Respuesta real de Wikidata para Granada (22-12-2026), recortada: id, nombre, descripción, lon, lat, wikis, tipos
+const GRANADA = [
+  ['Q8810', 'Granada', 'municipio y capital de la provincia de Granada, España', -3.6, 37.175, 152, 'Q2074737'],
+  ['Q47476', 'Alhambra', 'conjunto palaciego en Granada', -3.58821, 37.17634, 96, 'Q16560 Q1107656'],
+  ['Q238445', 'Reino nazarí de Granada', 'emirato medieval europeo (1238–1492)', -3.59, 37.1775, 66, 'Q189898'],
+  ['Q525811', 'Generalife', 'monumento en Granada, declarado Patrimonio de la Humanidad de la UNESCO', -3.585278, 37.176944, 47, 'Q16560'],
+  ['Q1061030', 'edicto de Granada', 'decreto que ordenaba la expulsión de los judíos de las coronas de Castilla y Aragón', -3.58821, 37.17634, 45, 'Q49848'],
+  ['Q1232180', 'Universidad de Granada', 'universidad española', -3.600944, 37.184889, 38, 'Q33506 Q875538'],
+  ['Q5419362', 'S.A.I. Catedral Metropolitana de la Encarnación', 'catedral católica de Granada, España', -3.59904, 37.17599, 32, 'Q56242215'],
+  ['Q574565', 'Nuevo Estadio de Los Cármenes', 'estadio de fútbol en Granada, España', -3.595736, 37.152967, 30, 'Q1154710'],
+  ['Q205708', 'Taifa de Granada', 'reino musulmán de Al-Ándalus (1012-1090)', -3.583333, 37.166667, 26, 'Q3024240'],
+  ['Q1250132', 'Masacre de Granada de 1066', 'event on 30 December 1066, in which a mob stormed the royal palace in Granada', -3.59, 37.1769, 22, 'Q177716'],
+  ['Q429192', 'Capilla Real de Granada', 'bien de interés cultural de Granada, España', -3.599036, 37.175986, 21, 'Q33506'],
+  ['Q2467248', 'Capitulaciones de Granada', 'tratados entre Granada y Castilla del año 1491', -3.59, 37.1775, 20, 'Q625298'],
+  ['Q14150415', 'Toma de Granada', 'conquista de la ciudad de Granada', -3.600833, 37.178056, 13, 'Q188055'],
+  ['Q2452989', 'Puerta de Elvira', 'entrada a la ciudad española de Granada, bien de interés cultural en España', -3.599618, 37.182143, 13, 'Q82117'],
+  ['Q2961287', 'Monasterio de la Cartuja', 'bien de interés cultural', -3.599528, 37.191923, 12, 'Q44613'],
+  ['Q6594241', 'Palacio de Deportes de Granada', 'edificio, patrimonio histórico de Andalucía', -3.595281, 37.154147, 11, 'Q41176'],
+  ['Q3096587', 'estación de Granada', 'estación de ferrocarril de la ciudad de Granada (España)', -3.609148, 37.184008, 11, 'Q55488'],
+  ['Q954839', 'Corral del Carbón', 'edificio en Granada', -3.597976, 37.174927, 10, 'Q294422'],
+  ['Q97603021', 'Baños árabes del Bañuelo', 'hammam, patrimonio histórico de Andalucía', -3.593076, 37.178449, 10, 'Q28077'],
+  ['Q5428859', 'Facultad de Traducción e Interpretación', 'centro de la Universidad de Granada', -3.603611, 37.175556, 5, 'Q180958'],
+  ['Q5884650', 'Granada (vino)', 'Spanish wine region', -3.600556, 37.183333, 5, 'Q2140699']
+];
+const wikidata = filas => resp({ results: { bindings: filas.map(([id, a, b, lon, lat, n, t]) => ({
+  item: { value: 'http://www.wikidata.org/entity/' + id }, itemLabel: { value: a }, itemDescription: { value: b },
+  loc: { value: `Point(${lon} ${lat})` }, n: { value: String(n) }, tipos: { value: t } })) } });
+const nominatim = () => resp([
+  { lat: '37.1764', lon: '-3.5991', name: 'Granada', display_name: 'Granada, Andalucía, España' },
+  { lat: '37.18', lon: '-3.60', name: 'Granada', display_name: 'Granada, Comarca, España' },
+  { lat: '11.93', lon: '-85.95', name: 'Granada', display_name: 'Granada, Nicaragua' }
+]);
+// OSRM simulado: calles en cuadrícula (primero en longitud y luego en latitud)
+const puntosUrl = u => /driving\/([^?]+)/.exec(u)[1].split(';').map(p => p.split(',').map(Number));
+const codo = (a, b, alReves) => [a, alReves ? [a[0], b[1]] : [b[0], a[1]], b];
+const osrm = u => {
+  const p = puntosUrl(u);
+  if (u.includes('/table/')) return resp({ code: 'Ok', distances: p.map(a => p.map(b => (Math.abs(a[0] - b[0]) * 88700 + Math.abs(a[1] - b[1]) * 111200))) });
+  if (u.includes('steps=true')) return resp({ code: 'Ok', routes: [{ legs: p.slice(1).map((b, i) => ({ steps: [{ geometry: { coordinates: codo(p[i], b) } }] })) }] });
+  return resp({ code: 'Ok', routes: p.length === 2 ? [{ geometry: { coordinates: codo(p[0], p[1]) } }, { geometry: { coordinates: codo(p[0], p[1], true) } }] : [] });
+};
+const red = u => { u = String(u); return u.includes('nominatim') ? nominatim() : u.includes('wikidata') ? wikidata(GRANADA) : u.includes('routing.openstreetmap') ? osrm(u) : resp({}); };
+const abrir = (f = red) => { const app = loadApp({ fetchImpl: f }), a = app.api(); a.TUR.espera = 0; return { app, a }; };
+const azar = (n, s = 7) => { const r = () => (s = (s * 16807) % 2147483647) / 2147483647; const p = Array.from({ length: n }, () => [r(), r()]); return p.map(a => p.map(b => Math.hypot(a[0] - b[0], a[1] - b[1]))); };
+
+await test('TU1', 'Turismo: con datos reales de Granada se quedan los monumentos y se van reinos, estadios y facultades', async () => {
+  const { a } = abrir();
+  const nombres = (await a.buscarMonumentos({ lat: 37.1764, lon: -3.5991 }, 3, 5)).map(m => m.nombre);
+  eq(nombres.join('|'), 'Alhambra|Generalife|S.A.I. Catedral Metropolitana de la Encarnación|Puerta de Elvira|Monasterio de la Cartuja|Corral del Carbón|Baños árabes del Bañuelo', 'monumentos');
+});
+await test('TU2', 'Turismo: los monumentos pegados son una sola visita', async () => {
+  const { a } = abrir();
+  const c = (await a.buscarMonumentos({ lat: 37.1764, lon: -3.5991 }, 3, 5)).find(m => /Catedral/.test(m.nombre));
+  eq(c.junto.join(), 'Capilla Real de Granada', 'junto a la Catedral');
+});
+await test('TU3', 'Turismo: el orden exacto es el más corto (comprobado a fuerza bruta), circular y solo ida', () => {
+  const { a } = abrir();
+  const perms = l => l.length < 2 ? [l] : l.flatMap((x, i) => perms([...l.slice(0, i), ...l.slice(i + 1)]).map(p => [x, ...p]));
+  for (const circular of [true, false]) for (const s of [3, 11, 29]) {
+    const M = azar(7, s), mejor = Math.min(...perms([0, 1, 2, 3, 4, 5, 6]).map(p => a.costeOrden(p, M, circular)));
+    const o = a.ordenVisitas(M, circular);
+    eq(new Set(o).size, 7, 'visita todos una vez');
+    near(a.costeOrden(o, M, circular), mejor, 1e-9, 'coste');
+  }
+});
+await test('TU4', 'Turismo: con 20 visitas el orden aproximado pasa por todas y mejora el orden de entrada', () => {
+  const { a } = abrir(), M = azar(20), o = a.ordenVisitas(M, true);
+  eq(new Set(o).size, 20, 'visitas distintas');
+  assert(a.costeOrden(o, M, true) < 0.6 * a.costeOrden([...M.keys()], M, true), 'no mejora');
+});
+await test('TU5', 'Turismo: cuenta los metros repetidos en los dos sentidos', () => {
+  const { a } = abrir();
+  near(a.metrosRepetidos([[0, 0], [0, 0.001], [0, 0]]), 111.2, 0.5, 'ida y vuelta');
+  eq(a.metrosRepetidos([[0, 0], [0, 0.001], [0.001, 0.001]]), 0, 'sin repetir');
+});
+await test('TU6', 'Turismo: elige la calle alternativa para no volver por la misma', async () => {
+  const { a } = abrir();
+  // Ida y vuelta entre dos esquinas: la ruta directa volvería a pasar por un lado ya usado
+  const P = [{ lon: 0, lat: 0 }, { lon: 0.003, lat: 0.003 }, { lon: 0.003, lat: 0 }];
+  const r = await a.rutaTuristica(P, 'foot', true);
+  eq(r.orden.length, 3, 'visitas');
+  assert(r.repetido < 1, 'repite ' + r.repetido + ' m');
+});
+await test('TU7', 'Turismo: de la ciudad al recorrido cargado, con monumentos en el GPX y de vuelta', async () => {
+  const { app, a } = abrir();
+  await new Promise(r => setTimeout(r, 60));   // que termine de cargarse el ejemplo del arranque
+  a.abrirTour();
+  const ciudades = await a.buscarCiudades('Granada');
+  eq(ciudades.length, 2, 'Granada (España) sin duplicar y Granada (Nicaragua)');
+  a.prefs.tourN = 5;
+  await a.elegirCiudad(ciudades[0]);
+  eq(a.S.visitas.length, 5, 'visitas: ' + app.el('tourMsg').textContent);
+  eq(app.el('tourTools').hidden, false, 'el panel sigue abierto');
+  assert(/5 visitas · [\d,]+ km/.test(app.el('tourMsg').textContent), app.el('tourMsg').textContent);
+  const g = a.buildGPX('x', a.S.raw.pts.map(p => ({ ...p, e: 1 })), a.S.visitas), leido = a.parseGPX(g);
+  eq(leido.visitas.map(v => v.nombre).join(), a.S.visitas.map(v => v.nombre).join(), 'monumentos releídos');
+  await a.loadTrack('otro', a.S.raw.pts, false);
+  eq(a.S.visitas.length, 0, 'otro track no hereda los monumentos');
+  eq(app.el('tourTools').hidden, true, 'y cierra el panel');
+});
+await test('TU8', 'Turismo: si un servicio falla se dice cuál y no se toca el track cargado', async () => {
+  const { app, a } = abrir(u => /routing/.test(String(u)) ? resp({}, 503) : red(u));
+  const antes = a.S.raw;
+  await a.elegirCiudad({ nombre: 'Granada', lat: 37.1764, lon: -3.5991 });
+  assert(/cálculo de rutas no responde/.test(app.el('tourMsg').textContent), app.el('tourMsg').textContent);
+  eq(a.S.raw, antes, 'track');
+  eq(app.el('tourBuscar').disabled, false, 'se puede reintentar');
+});
+await test('TU9', 'Turismo: cerrar el panel a mitad descarta lo que llegue después', async () => {
+  const { a } = abrir();
+  const p = a.elegirCiudad({ nombre: 'Granada', lat: 37.1764, lon: -3.5991 });
+  a.cerrarTour(); await p;
+  eq(a.S.visitas.length, 0, 'visitas');
+});

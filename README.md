@@ -30,6 +30,17 @@ un punto y guardar el mapa de una ruta para usarla sin cobertura.
 - Dibujo a mano alzada arrastrando el dedo (con dos dedos se mueve el mapa).
 - Exportación a GPX y uso de la hoja de compartir del móvil.
 
+### Ruta turística
+
+- Se escribe una ciudad (Nominatim) y se crea un recorrido, a pie o en bici, por sus monumentos más conocidos:
+  los elementos de Wikidata cercanos al centro, ordenados por el número de wikis que hablan de ellos y filtrados
+  por tipo y descripción. Los que están a menos de 80 m se agrupan en una sola visita.
+- Orden de visita: el más corto con distancias reales por calles (matriz de OSRM). Es exacto hasta 16 visitas
+  (Held-Karp) y aproximado con más (2-opt y recolocación desde varios comienzos).
+- Calles repetidas: en los trayectos que pisan calles ya usadas se piden alternativas y se elige la que menos
+  suma contando dos veces los metros repetidos (máximo 8 consultas, una por segundo).
+- Se pueden quitar y añadir monumentos y recalcular. El GPX lleva los monumentos como waypoints.
+
 ### Capas cartográficas
 
 - Satélite, híbrido (carreteras y nombres) y CyclOSM, con CyclOSM sobre el satélite y opacidad regulable.
@@ -167,6 +178,7 @@ funciona, pero no se instala.
 - Vías pecuarias y montes públicos de Andalucía: REDIAM, Junta de Andalucía (WMS, a través de Vercel).
 - Fotos a pie de camino: Panoramax (cada foto con la licencia de su autor) y © Mapillary (CC BY-SA). Street View © Google.
 - Relieve: Terrain Tiles (Mapzen / AWS Open Data).
+- Rutas turísticas: Nominatim (© colaboradores de OpenStreetMap) y Wikidata (CC0).
 - Cálculo de rutas: OSRM (servidor público de FOSSGIS) y BRouter (brouter.de) · datos © colaboradores
   de OpenStreetMap.
 - Mapa: MapLibre GL JS.
