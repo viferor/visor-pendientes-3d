@@ -39,6 +39,8 @@ un punto y guardar el mapa de una ruta para usarla sin cobertura.
   (Held-Karp) y aproximado con más (2-opt y recolocación desde varios comienzos).
 - Calles repetidas: en los trayectos que pisan calles ya usadas se piden alternativas y se elige la que menos
   suma contando dos veces los metros repetidos (máximo 8 consultas, una por segundo).
+- Al reproducir, se para en cada monumento (se puede desactivar), acerca la cámara y abre su ficha: foto, resumen
+  de Wikipedia, Street View mirando hacia él y «Seguir». La ficha también se abre tocando su número en el mapa.
 - Se pueden quitar y añadir monumentos y recalcular. El GPX lleva los monumentos como waypoints.
 
 ### Capas cartográficas

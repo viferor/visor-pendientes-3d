@@ -154,10 +154,19 @@ input[type=range]{accent-color:var(--paint)}
   box-shadow:0 1px 6px rgba(0,0,0,.6);font:700 15px/1 var(--display)}
 .visita span{display:none;margin-top:2px;max-width:130px;padding:1px 6px;border-radius:4px;background:rgba(13,18,16,.82);color:#fff;font:600 11.5px/1.25 var(--body);text-align:center}
 body.ver-nombres .visita span{display:block}
-.maplibregl-popup{z-index:3}   /* por encima de los números */
-.visita-pop{color:#14140f;font:14px/1.4 var(--body)}
-.visita-pop p{margin:2px 0 4px}
-.visita-pop a{color:#0b5cad}
+/* Ficha del monumento: plegada (foto pequeña y botones) para dejar ver el mapa; desplegada, con el texto */
+#visitaCard{position:absolute;left:12px;right:12px;margin:0 auto;max-width:460px;bottom:calc(var(--profile-h) + var(--safe-area-inset-bottom, env(safe-area-inset-bottom,0px)) + 30px);
+  z-index:9;display:flex;flex-direction:column;gap:10px;padding:12px;background:var(--panel-solid);border:1px solid var(--line);border-radius:12px;max-height:min(62vh, calc(100% - var(--profile-h) - 110px))}
+#visitaCab{display:flex;gap:12px;align-items:flex-start}
+#visitaMini{flex:none;width:76px;height:76px;border-radius:7px;object-fit:cover;background:rgba(255,255,255,.06)}
+#visitaCab div{flex:1;min-width:0}
+#visitaNombre{margin:0;font:700 20px/1.15 var(--display);color:var(--paint);text-wrap:balance}
+#visitaDesc{margin:4px 0 0;font-size:13px;line-height:1.35}
+#visitaCerrar{flex:none;width:34px;height:34px;background:none;border:0;color:var(--muted);font-size:24px;line-height:1;cursor:pointer}
+#visitaInfo{overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:10px;font-size:14.5px;line-height:1.5}
+#visitaFoto{width:100%;flex:none;max-height:230px;object-fit:cover;border-radius:7px}
+#visitaTexto{margin:0;white-space:pre-line}
+#visitaInfo a{color:var(--paint)}
 #tourLista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
 #tourLista li{display:flex;align-items:center;gap:8px;min-height:36px;font-size:13.5px}
 #tourLista li.titulo{min-height:0;margin-top:8px;font-size:12px;color:var(--muted)}
@@ -370,6 +379,7 @@ body.layout .movable *{pointer-events:none}
         <select id="tourRadio"><option value="1.5">Centro (1,5 km)</option><option value="3">Ciudad (3 km)</option><option value="6">Alrededores (6 km)</option></select>
       </div>
       <label class="check"><input type="checkbox" id="tourCircular"> Volver al punto de salida</label>
+      <label class="check"><input type="checkbox" id="tourParar"> Parar en cada monumento al reproducir</label>
       <p class="hint" id="tourMsg" role="status">Escribe una ciudad y se crea el recorrido por sus monumentos más conocidos.</p>
       <div id="tourCiudades" hidden></div>
       <button class="btn primary" id="tourVer" type="button" hidden>Ver en el mapa</button>
@@ -543,7 +553,7 @@ body.layout .movable *{pointer-events:none}
             Mapillary (© Mapillary, CC BY-SA). Street View: imágenes y mapa de cobertura © Google (Maps Embed API, Street View metadata y Map Tiles API).</p>
             <p class="ldt"><b>Relieve 3D:</b> Terrain Tiles (Mapzen / AWS Open Data).</p>
             <p class="ldt"><b>Cálculo de rutas:</b> OSRM (servidor público de FOSSGIS) y BRouter (brouter.de) · datos © colaboradores de OpenStreetMap.</p>
-            <p class="ldt"><b>Rutas turísticas:</b> ciudades de Nominatim (© colaboradores de OpenStreetMap, ODbL) y monumentos de Wikidata (CC0).</p>
+            <p class="ldt"><b>Rutas turísticas:</b> ciudades de Nominatim (© colaboradores de OpenStreetMap, ODbL) y monumentos de Wikidata (CC0). Textos y fotos de las fichas: Wikipedia (CC BY-SA) y Wikimedia Commons (licencia de cada autor).</p>
             <p class="ldt"><b>Mapa:</b> MapLibre GL JS (BSD).</p>
             <p class="ldt">Las consultas al Catastro y a la Junta de Andalucía se hacen a través de este sitio para
             evitar problemas de CORS; los datos son de sus fuentes originales.</p>
@@ -613,6 +623,27 @@ body.layout .movable *{pointer-events:none}
   </div>
 </div>
 <div id="live" hidden aria-live="off"></div>
+<section id="visitaCard" aria-label="Monumento" hidden>
+  <div id="visitaCab">
+    <img id="visitaMini" alt="" hidden>
+    <div>
+      <h2 id="visitaNombre"></h2>
+      <p id="visitaDesc"></p>
+    </div>
+    <button type="button" id="visitaCerrar" aria-label="Cerrar la ficha">×</button>
+  </div>
+  <div id="visitaInfo" hidden>
+    <img id="visitaFoto" alt="" hidden>
+    <p id="visitaTexto" aria-live="polite"></p>
+    <p class="hint" id="visitaJunto" hidden></p>
+    <p class="hint"><a id="visitaWiki" target="_blank" rel="noopener" hidden>Leer completo en Wikipedia</a> <span id="visitaCred" hidden>· texto CC BY-SA, foto de Wikimedia Commons</span></p>
+  </div>
+  <div class="row">
+    <button class="btn" type="button" id="visitaMas" aria-expanded="false" aria-controls="visitaInfo">Información</button>
+    <a class="btn" id="visitaSv" target="_blank" rel="noopener" style="text-decoration:none">Street View</a>
+    <button class="btn primary" type="button" id="visitaSeguir" hidden>Seguir ▶</button>
+  </div>
+</section>
 <div id="fotoCard" hidden aria-live="polite">
   <button type="button" id="fotoGrip" aria-label="Mover el visor" title="Arrastra para mover el visor · doble toque: volver a su sitio">✥</button>
   <button type="button" id="fotoTam" aria-label="Cambiar el tamaño del visor" title="Arrastra para cambiar el tamaño · doble toque: tamaño normal">⤢</button>
@@ -665,7 +696,7 @@ const WMT = /\.vercel\.app$/.test(location.hostname) ? location.origin + '/wmt' 
 const CAT = /\.vercel\.app$/.test(location.hostname) ? location.origin + '/catastro' : 'https://ovc.catastro.meh.es';
 // Servicios WMS de la REDIAM (Junta de Andalucía), también a través de Vercel
 const RED = /\.vercel\.app$/.test(location.hostname) ? location.origin + '/rediam' : 'https://www.juntadeandalucia.es/medioambiente/mapwms';
-const prefs = Object.assign({ exag: 1.5, labels: true, profile: true, alpha: 86, route: 'bike', seglen: 'auto', basemap: 'sat', follow: true, arrows: true, arrowStep: 'auto', playAlpha: 86, ovMtb: false, ovHike: false, ovLite: false, cyclosmAlpha: 100, ovNames: true, ovEdif: true, ovCat: false, catAlpha: 80, ovVvpp: false, ovMontes: false, ovCatRuta: true, ovPano: false, ovMly: false, mlyToken: '', ovGsv: false, gKey: '', player: true, svOff: 0, svPit: 0, svZoom: 1, tourModo: 'foot', tourN: 12, tourRadio: 3, tourCircular: true },
+const prefs = Object.assign({ exag: 1.5, labels: true, profile: true, alpha: 86, route: 'bike', seglen: 'auto', basemap: 'sat', follow: true, arrows: true, arrowStep: 'auto', playAlpha: 86, ovMtb: false, ovHike: false, ovLite: false, cyclosmAlpha: 100, ovNames: true, ovEdif: true, ovCat: false, catAlpha: 80, ovVvpp: false, ovMontes: false, ovCatRuta: true, ovPano: false, ovMly: false, mlyToken: '', ovGsv: false, gKey: '', player: true, svOff: 0, svPit: 0, svZoom: 1, tourModo: 'foot', tourN: 12, tourRadio: 3, tourCircular: true, tourParar: true },
   (() => { try { return JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch (e) { return {}; } })());
 function savePrefs() { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (e) {} }
 
@@ -1020,7 +1051,9 @@ function parseGPX(text) {
     const campo = k => { const c = [...w.children].find(x => x.localName === k); return c ? c.textContent.trim() : ''; };
     const lat = parseFloat(w.getAttribute('lat')), lon = parseFloat(w.getAttribute('lon'));
     if (campo('type') !== 'monumento' || !(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180)) continue;
-    visitas.push({ lat, lon, nombre: campo('name').replace(/^\d+\. /, ''), desc: campo('desc') });
+    const enlace = [...w.children].find(x => x.localName === 'link');
+    const id = /wikidata\.org\/wiki\/(Q\d+)$/.exec((enlace && enlace.getAttribute('href')) || '');
+    visitas.push({ lat, lon, nombre: campo('name').replace(/^\d+\. /, ''), desc: campo('desc'), id: id ? id[1] : '' });
   }
   return { name, pts, descartados, visitas };
 }
@@ -1032,7 +1065,7 @@ function buildGPX(name, pts, visitas = []) {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="Visor de Pendientes 3D" xmlns="http://www.topografix.com/GPX/1/1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd">
   <metadata><name>${esc(name)}</name><time>${new Date().toISOString()}</time></metadata>
-${visitas.map((v, i) => `  <wpt lat="${v.lat.toFixed(6)}" lon="${v.lon.toFixed(6)}"><name>${i + 1}. ${esc(v.nombre)}</name><desc>${esc(v.desc || '')}</desc><type>monumento</type></wpt>\n`).join('')}  <trk>
+${visitas.map((v, i) => `  <wpt lat="${v.lat.toFixed(6)}" lon="${v.lon.toFixed(6)}"><name>${i + 1}. ${esc(v.nombre)}</name><desc>${esc(v.desc || '')}</desc>${/^Q\d+$/.test(v.id || '') ? `<link href="https://www.wikidata.org/wiki/${v.id}"></link>` : ''}<type>monumento</type></wpt>\n`).join('')}  <trk>
     <name>${esc(name)}</name>
     <type>cycling</type>
     <trkseg>
@@ -2765,7 +2798,8 @@ function teselasListas() {
 
 function playFrame(now) {
   if (!PLAY.on) return;
-  const dt = Math.min(0.1, (now - PLAY.last) / 1000); PLAY.last = now;
+  // La hora del primer fotograma puede ser anterior a la del arranque: sin el tope en 0, retrocedía
+  const dt = Math.max(0, Math.min(0.1, (now - PLAY.last) / 1000)); PLAY.last = now;
   // Si la imagen de la zona aún no está, se avanza algo más despacio en vez de dejar huecos: la
   // reproducción se ve fluida sin detenerse nunca del todo.
   let dtEf = dt;
@@ -2774,7 +2808,10 @@ function playFrame(now) {
     dtEf = dt * (PLAY.frenado > 1.5 ? 0.8 : 0.55);
   } else PLAY.frenado = 0;
   const end = playAxis();
+  const x0 = PLAY.x;
   PLAY.x = Math.max(0, Math.min(end, PLAY.x + (S.hasTime ? 1 : NOMINAL_MS) * PLAY.speed * dtEf));
+  const parada = paradaEntre(x0, PLAY.x);
+  if (parada) { pararEnMonumento(parada); return; }
   const i = idxAtAxis(PLAY.x), j = Math.min(i + 1, S.pts.length - 1), a = S.pts[i], b = S.pts[j];
   const span = axisOf(b) - axisOf(a), f = span > 0 ? Math.min(1, (PLAY.x - axisOf(a)) / span) : 0;
   const lon = a.lon + (b.lon - a.lon) * f, lat = a.lat + (b.lat - a.lat) * f;
@@ -2802,8 +2839,9 @@ function startPlay() {
   if (!S.pts) return;
   if (S.sel != null && !PLAY.x) PLAY.x = axisOf(S.pts[S.sel]);
   // Al llegar a un extremo, vuelve a empezar desde el otro
-  if (PLAY.speed > 0 && PLAY.x >= playAxis() - 1e-6) PLAY.x = 0;
-  if (PLAY.speed < 0 && PLAY.x <= 1e-6) PLAY.x = playAxis();
+  cerrarVisita(); recuperarZoomTour();
+  if (PLAY.speed > 0 && PLAY.x >= playAxis() - 1e-6) { PLAY.x = 0; reiniciarParadas(0, 1); }
+  if (PLAY.speed < 0 && PLAY.x <= 1e-6) { PLAY.x = playAxis(); reiniciarParadas(PLAY.x, -1); }
   PLAY.on = true; PLAY.brg = null; PLAY.last = performance.now();
   document.body.classList.add('playing');
   $('playBtn').textContent = '❚❚'; $('playBtn').setAttribute('aria-label', 'Pausa');
@@ -3142,6 +3180,7 @@ async function loadTrack(name, pts, save = true, avisos = '', visitas = []) {
   if (D.active) endDraw(false);
   S.raw = { pts };
   ponerVisitas(visitas);
+  PLAY.x = 0; $('playProgress').value = 0; reiniciarParadas(0, 1);   // el recorrido nuevo se reproduce desde el principio
   S.name = name;
   S.terrainEle = null;
   S.hasEle = pts.filter(p => isFinite(p.ele)).length >= pts.length * 0.8;
@@ -3215,7 +3254,7 @@ function syncMode() {
 /* ---------- Ruta turística ---------- */
 // Ciudad (Nominatim) → monumentos (Wikidata) → orden más corto (matriz de OSRM) → calles (OSRM).
 // gen: número de la petición en curso; lo que llegue de una anterior se descarta.
-const TUR = { gen: 0, ciudad: null, cand: [], cargando: false, espera: 1000, marcas: [], resumen: '' };
+const TUR = { gen: 0, ciudad: null, cand: [], cargando: false, espera: 1000, marcas: [], resumen: '', paradas: [], paradasDe: null, ultima: -1, ultimaX: 0, zoom: null };
 const TUR_CERCA = 80;          // m: dos monumentos más juntos que esto son una sola visita
 const TUR_MAX_CONSULTAS = 8;   // consultas extra para esquivar calles repetidas
 
@@ -3418,6 +3457,7 @@ async function rutaTuristica(puntos, modo, circular, vigente = () => true, aviso
 /* Monumentos en el mapa */
 function ponerVisitas(visitas) {
   for (const m of TUR.marcas) m.remove();
+  cerrarVisita(); TUR.zoom = null; TUR.paradasDe = null;
   S.visitas = visitas || [];
   TUR.marcas = S.visitas.map((v, i) => {
     const el = document.createElement('div'), num = document.createElement('b'), txt = document.createElement('span');
@@ -3431,19 +3471,120 @@ function ponerVisitas(visitas) {
 }
 function nombresVisitas() { document.body.classList.toggle('ver-nombres', map.getZoom() >= 15.5); }
 map.on('zoomend', nombresVisitas);
-let TUR_POP = null;
-function abrirVisita(v, i) {
-  const box = document.createElement('div'); box.className = 'visita-pop';
-  const pon = (tag, t) => { const e = document.createElement(tag); e.textContent = t; box.appendChild(e); return e; };
-  pon('b', (i + 1) + '. ' + v.nombre);
-  if (v.desc) pon('p', v.desc);
-  if (v.junto && v.junto.length) pon('p', 'Al lado: ' + v.junto.slice(0, 4).join(', '));
-  if (/^Q\d+$/.test(v.id || '')) {
-    const a = pon('a', 'Leer en Wikipedia');
-    a.href = 'https://www.wikidata.org/wiki/Special:GoToLinkedPage/eswiki,enwiki/' + v.id; a.target = '_blank'; a.rel = 'noopener';
+/* Ficha del monumento */
+const FICHA = { v: null, n: 0, cache: new Map() };
+// Artículo de Wikipedia (español y, si no hay, inglés) a partir del identificador de Wikidata
+async function infoMonumento(id) {
+  if (FICHA.cache.has(id)) return FICHA.cache.get(id);
+  const e = await turJson(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${id}&props=sitelinks&sitefilter=eswiki|enwiki&format=json&origin=*`, 15000, 'Wikipedia');
+  const sl = (e.entities && e.entities[id] && e.entities[id].sitelinks) || {};
+  const idioma = sl.eswiki ? 'es' : sl.enwiki ? 'en' : '';
+  let info = { texto: '', foto: '', url: '', idioma };
+  if (idioma) {
+    const titulo = sl[idioma + 'wiki'].title;
+    const j = await turJson(`https://${idioma}.wikipedia.org/w/api.php?action=query&prop=extracts|pageimages&exintro=1&explaintext=1&piprop=thumbnail&pithumbsize=640&redirects=1&format=json&origin=*&titles=${encodeURIComponent(titulo)}`, 15000, 'Wikipedia');
+    const p = Object.values((j.query && j.query.pages) || {})[0] || {};
+    info = { idioma, texto: String(p.extract || '').trim(), foto: p.thumbnail && /^https:/.test(p.thumbnail.source) ? p.thumbnail.source : '',
+      url: `https://${idioma}.wikipedia.org/wiki/${encodeURIComponent(titulo.replace(/ /g, '_'))}` };
   }
-  if (TUR_POP) TUR_POP.remove();
-  TUR_POP = new maplibregl.Popup({ maxWidth: '260px', offset: 16 }).setLngLat([v.lon, v.lat]).setDOMContent(box).addTo(map);
+  FICHA.cache.set(id, info);
+  return info;
+}
+function pintarInfoVisita(info, error) {
+  for (const k of ['visitaMini', 'visitaFoto']) { if (info && info.foto) $(k).src = info.foto; $(k).hidden = !(info && info.foto); }
+  $('visitaTexto').textContent = error ? error : !info ? 'Buscando información…'
+    : info.texto ? (info.idioma === 'en' ? 'Solo hay artículo en inglés.\n\n' : '') + info.texto : 'Wikipedia no tiene un artículo sobre este monumento en español ni en inglés.';
+  $('visitaWiki').hidden = $('visitaCred').hidden = !(info && info.url);
+  if (info && info.url) $('visitaWiki').href = info.url;
+}
+async function cargarInfoVisita() {
+  const v = FICHA.v, n = FICHA.n;
+  if (!v) return;
+  if (!v.id) { pintarInfoVisita(null, 'No hay más información guardada de este monumento.'); return; }
+  pintarInfoVisita(null);
+  try { const info = await infoMonumento(v.id); if (FICHA.n === n) { FICHA.lista = true; pintarInfoVisita(info); } }
+  catch (e) { if (FICHA.n === n) pintarInfoVisita(null, e.message); }
+}
+function desplegarVisita(on) {
+  $('visitaInfo').hidden = !on;
+  $('visitaMini').style.display = on ? 'none' : '';       // desplegada, la foto grande sustituye a la pequeña
+  $('visitaMas').setAttribute('aria-expanded', String(on));
+  $('visitaMas').textContent = on ? 'Menos' : 'Información';
+  if (on && !FICHA.lista) cargarInfoVisita();             // si antes falló, se reintenta
+}
+// parada: la reproducción se ha detenido aquí, y la ficha ofrece seguir
+function abrirVisita(v, i, parada = false) {
+  if (!parada && PLAY.on) pausePlay();
+  FICHA.v = v; FICHA.n++; FICHA.lista = false;
+  $('visitaNombre').textContent = (i + 1) + '. ' + v.nombre;
+  $('visitaDesc').textContent = v.desc || '';
+  $('visitaJunto').hidden = !(v.junto && v.junto.length);
+  $('visitaJunto').textContent = v.junto && v.junto.length ? 'Al lado: ' + v.junto.slice(0, 4).join(', ') : '';
+  // Street View desde la calle por la que pasa la ruta, mirando hacia el monumento
+  const k = paradasTour()[i], q = k == null ? null : S.pts[k];
+  $('visitaSv').href = q ? enlaceStreetView(q.lat, q.lon, bearingBetween(q, v)) : enlaceStreetView(v.lat, v.lon, 0);
+  $('visitaSeguir').hidden = !parada;
+  desplegarVisita(false);
+  $('visitaCard').hidden = false;
+  cargarInfoVisita();
+}
+function cerrarVisita() { FICHA.v = null; FICHA.n++; $('visitaCard').hidden = true; }
+$('visitaCerrar').addEventListener('click', cerrarVisita);
+$('visitaMas').addEventListener('click', () => desplegarVisita($('visitaInfo').hidden));
+$('visitaSeguir').addEventListener('click', () => startPlay());
+
+/* Paradas de la reproducción */
+// Punto del track en el que se llega a cada monumento. La ruta puede pasar varias veces cerca de uno, así
+// que se buscan los puntos más próximos que respeten el orden de visita (programación dinámica).
+function paradasTour() {
+  if (!S.pts || !S.visitas.length) return [];
+  if (TUR.paradasDe === S.pts && TUR.paradas.length === S.visitas.length) return TUR.paradas;
+  const n = S.pts.length, atras = [];
+  let ant = new Float64Array(n);
+  for (const v of S.visitas) {
+    const act = new Float64Array(n), de = new Int32Array(n);
+    for (let p = 0, b = 0; p < n; p++) { if (ant[p] < ant[b]) b = p; de[p] = b; act[p] = ant[b] + haversine(S.pts[p], v); }
+    atras.push(de); ant = act;
+  }
+  let p = 0;
+  for (let q = 1; q < n; q++) if (ant[q] < ant[p] - 1e-6) p = q;
+  const out = [];
+  for (let k = atras.length - 1; k >= 0; k--) { out[k] = p; p = atras[k][p]; }
+  TUR.paradas = out; TUR.paradasDe = S.pts;
+  return out;
+}
+// Al empezar desde un extremo no se ha parado aún en ningún monumento, tampoco en el de la salida
+function reiniciarParadas(x, sentido) { TUR.ultima = sentido > 0 ? -1 : S.visitas.length; TUR.ultimaX = x; }
+// Primer monumento al que se llega al avanzar de x0 a x1 (o al retroceder); null si no hay ninguno.
+// En x0 exacto solo cuenta el que vaya detrás del último en el que se paró: así «Seguir» no se queda en el sitio.
+function paradaEntre(x0, x1) {
+  if (!prefs.tourParar || !S.visitas.length) return null;
+  const s = PLAY.speed < 0 ? -1 : 1, idx = paradasTour();
+  for (let k = s > 0 ? 0 : idx.length - 1; k >= 0 && k < idx.length; k += s) {
+    const x = axisOf(S.pts[idx[k]]);
+    if ((x - x0) * s > 0 ? (x1 - x) * s >= 0 : x === x0 && TUR.ultimaX === x0 && (k - TUR.ultima) * s > 0) return { k, x, i: idx[k] };
+  }
+  return null;
+}
+function pararEnMonumento(p) {
+  const v = S.visitas[p.k], fin = playAxis();
+  TUR.ultima = p.k; TUR.ultimaX = p.x;
+  PLAY.x = p.x; S.sel = p.i;
+  $('playProgress').value = p.x / fin * 1000;
+  const acaba = PLAY.speed > 0 ? p.x >= fin - 1e-6 : p.x <= 1e-6;
+  pausePlay(acaba);
+  abrirVisita(v, p.k, true);
+  $('visitaSeguir').textContent = acaba ? 'Repetir ↺' : 'Seguir ▶';
+  if (SVF.on) { svfIr(p.i); return; }
+  // La cámara se acerca al monumento, dejándolo por encima de la ficha; al seguir se recupera el zoom
+  const z = map.getZoom(), cerca = Math.max(z, 17);
+  TUR.zoom = cerca > z ? { antes: z, cerca } : null;
+  map.easeTo({ center: [v.lon, v.lat], zoom: cerca, offset: [0, -Math.round(window.innerHeight * 0.14)], duration: 1400 });
+}
+// Vuelve al zoom de antes de la parada, salvo que se haya cambiado a mano mientras tanto
+function recuperarZoomTour() {
+  const z = TUR.zoom; TUR.zoom = null;
+  if (z && map.getZoom() > z.antes && map.getZoom() <= z.cerca + 0.05) map.jumpTo({ zoom: z.antes });
 }
 
 /* Panel */
@@ -3552,7 +3693,7 @@ $('startTour').addEventListener('click', () => { abrirTour(); $('tourCiudad').fo
 $('tourCerrar').addEventListener('click', cerrarTour);
 $('tourForm').addEventListener('submit', e => { e.preventDefault(); $('tourCiudad').blur(); buscarTour(); });
 $('tourRecalcular').addEventListener('click', crearRutaTuristica);
-$('tourN').value = String(prefs.tourN); $('tourRadio').value = String(prefs.tourRadio); $('tourCircular').checked = !!prefs.tourCircular;
+$('tourN').value = String(prefs.tourN); $('tourRadio').value = String(prefs.tourRadio); $('tourCircular').checked = !!prefs.tourCircular; $('tourParar').checked = prefs.tourParar !== false;
 const turPendiente = () => { savePrefs(); if (TUR.cand.length) $('tourRecalcular').hidden = false; };
 $('tourN').addEventListener('change', e => { prefs.tourN = +e.target.value; TUR.cand.forEach((m, i) => { m.sel = i < prefs.tourN; }); if (TUR.cand.length) pintarListaTour(); turPendiente(); });
 $('tourRadio').addEventListener('change', e => { prefs.tourRadio = +e.target.value; savePrefs(); if (TUR.ciudad) elegirCiudad(TUR.ciudad); });
@@ -3560,6 +3701,7 @@ $('tourCircular').addEventListener('change', e => { prefs.tourCircular = e.targe
 document.querySelectorAll('[data-tour]').forEach(b => b.addEventListener('click', () => { prefs.tourModo = b.dataset.tour; syncTour(); turPendiente(); }));
 // Pliega el panel y encuadra: en el móvil el panel tapa casi todo el mapa
 $('tourVer').addEventListener('click', () => { if ($('collapse').getAttribute('aria-expanded') === 'true') $('collapse').click(); setTimeout(() => fitRoute(), 60); });
+$('tourParar').addEventListener('change', e => { prefs.tourParar = e.target.checked; savePrefs(); });
 $('tourGpx').addEventListener('click', () => $('exportGpx').click());
 $('tourCompartir').addEventListener('click', () => $('shareGpx').click());
 syncTour();

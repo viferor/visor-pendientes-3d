@@ -116,3 +116,61 @@ await test('TU9', 'Turismo: cerrar el panel a mitad descarta lo que llegue despu
   a.cerrarTour(); await p;
   eq(a.S.visitas.length, 0, 'visitas');
 });
+
+// Reproduce fotograma a fotograma hasta que se pare sola
+const correr = a => { a.startPlay(); for (let k = 0; a.PLAY.on && k < 5000; k++) { a.PLAY.last = -100; a.playFrame(0); } };
+const paseo = async (extra) => {
+  const { app, a } = abrir(extra);
+  await new Promise(r => setTimeout(r, 60));
+  const pts = Array.from({ length: 101 }, (_, i) => ({ lat: 37 + (i <= 50 ? i : 100 - i) * 0.0002, lon: -3, ele: 10 }));   // va y vuelve por la misma calle
+  const V = (nombre, i, id) => ({ id, nombre, lat: 37 + i * 0.0002, lon: -3.0001, desc: 'd', junto: [] });
+  await a.loadTrack('Paseo', pts, false, '', [V('A', 0, 'Q1'), V('B', 50, 'Q2'), V('C', 20, 'Q3')]);
+  a.PLAY.speed = 20;
+  return { app, a };
+};
+await test('TU10', 'Turismo: las paradas respetan el orden aunque la ruta pase dos veces por el mismo sitio', async () => {
+  const { a } = await paseo();
+  eq(a.paradasTour().join(), '0,50,80', 'C se visita a la vuelta, no a la ida');
+});
+await test('TU11', 'Turismo: la reproducción se para en cada monumento, enseña su ficha y sigue', async () => {
+  const { app, a } = await paseo();
+  const visto = [];
+  for (let k = 0; k < 4; k++) { correr(a); visto.push(app.el('visitaCard').hidden ? 'fin' : app.el('visitaNombre').textContent); }
+  eq(visto.join('|'), '1. A|2. B|3. C|fin', 'paradas');
+  correr(a);
+  eq(app.el('visitaNombre').textContent, '1. A', 'al repetir vuelve a parar en la salida');
+});
+await test('TU12', 'Turismo: también para hacia atrás, y no para si se desactiva', async () => {
+  const { app, a } = await paseo();
+  a.PLAY.speed = -20; correr(a);
+  eq(app.el('visitaNombre').textContent, '3. C', 'marcha atrás');
+  a.PLAY.x = 0; a.PLAY.speed = 20; a.prefs.tourParar = false; correr(a);
+  eq(app.el('visitaCard').hidden, true, 'sin paradas');
+  near(a.PLAY.x, a.S.pts[100].d, 0.01, 'llega al final');
+});
+await test('TU14', 'Turismo: «Seguir» no vuelve a parar en el mismo sitio aunque el primer fotograma llegue con hora atrasada', async () => {
+  const { app, a } = await paseo();
+  correr(a); correr(a);
+  eq(app.el('visitaNombre').textContent, '2. B', 'parada');
+  const x = a.PLAY.x;
+  a.startPlay(); a.PLAY.last = 5; a.playFrame(0); a.PLAY.last = -100; a.playFrame(0);
+  assert(a.PLAY.on && a.PLAY.x > x, 'debería seguir avanzando');
+  a.pausePlay();
+});
+await test('TU13', 'Turismo: la ficha trae el resumen y la foto de Wikipedia, y si falla lo dice y se puede reintentar', async () => {
+  let cae = true;
+  const wiki = u => { u = String(u);
+    if (cae && u.includes('wikidata.org/w/api')) return resp({}, 500);
+    if (u.includes('wikidata.org/w/api')) return resp({ entities: { Q2: { sitelinks: { eswiki: { title: 'Torre B' } } } } });
+    if (u.includes('es.wikipedia.org')) return resp({ query: { pages: { 7: { extract: 'Una torre.', thumbnail: { source: 'https://upload.wikimedia.org/b.jpg' } } } } });
+    return red(u); };
+  const { app, a } = await paseo(wiki), pausa = () => new Promise(r => setTimeout(r, 20));
+  a.abrirVisita(a.S.visitas[1], 1); await pausa();
+  assert(/no responde/.test(app.el('visitaTexto').textContent), app.el('visitaTexto').textContent);
+  eq(app.el('visitaSeguir').hidden, true, 'al tocar el número no hay «Seguir»');
+  cae = false; app.el('visitaMas').click(); await pausa();
+  eq(app.el('visitaTexto').textContent, 'Una torre.', 'texto');
+  eq(app.el('visitaFoto').src, 'https://upload.wikimedia.org/b.jpg', 'foto');
+  eq(app.el('visitaWiki').href, 'https://es.wikipedia.org/wiki/Torre_B', 'enlace');
+  eq(a.parseGPX(a.buildGPX('x', a.S.raw.pts.map(p => ({ ...p, e: 1 })), a.S.visitas)).visitas[1].id, 'Q2', 'el GPX conserva el identificador');
+});
