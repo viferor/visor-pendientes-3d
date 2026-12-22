@@ -287,3 +287,25 @@ await test('TU21', 'Turismo: enEdificio distingue dentro, patio, fuera y zona si
   a.EDIF.t = 0;
   eq([a.enEdificio(0.0002, 0.0002), a.enEdificio(0.0005, 0.0005), a.enEdificio(0.0012, 0.0002), a.enEdificio(1, 1)].join(), 'true,false,false,', 'casos');
 });
+
+await test('LG1', 'Registro de errores: agrupa los repetidos, no guarda claves y tiene un máximo', () => {
+  const { a } = abrir(); a.LOG.l.length = 0;
+  a.log('error', 'red', 'https://x/api?a=1&key=SECRETO123&b=2 AIzaSyA12345678901234567890 MLY|123|abc');
+  a.log('error', 'red', 'https://x/api?a=1&key=SECRETO123&b=2 AIzaSyA12345678901234567890 MLY|123|abc');
+  eq(a.LOG.l.length, 1, 'agrupados'); eq(a.LOG.l[0].n, 2, 'contados');
+  assert(!/SECRETO|AIza|MLY/.test(a.textoLog()) && /b=2/.test(a.textoLog()), a.textoLog());
+  for (let i = 0; i < 400; i++) a.log('info', 'x', 'm' + i);
+  eq(a.LOG.l.length, 300, 'máximo');
+});
+await test('LG2', 'Registro de errores: apunta por qué no hay imagen en un punto y los fallos de los servicios; se ve y se borra', async () => {
+  const { app, a } = await paseo(u => { u = String(u); if (!/streetview/.test(u)) return red(u);
+    return /source=outdoor/.test(u) ? resp({ status: 'ZERO_RESULTS' }) : resp({ status: 'OK', pano_id: 'X', copyright: '© Ana', location: { lat: 37.01, lng: -3 } }); });
+  a.prefs.ovGsv = true; a.FGSV.modo = 'embed'; a.LOG.l.length = 0;
+  await a.mostrarFotosTrack(50, { reproduccion: true });
+  const t = a.textoLog();
+  assert(/sin imagen de la calle en 37\.\d+,-3\.00000 \(km 1\.\d+\) reproduciendo · exterior a 45 m: nada×1 \| todas a 45 m: © Ana×1 \| alrededor: © Ana×12/.test(t), t);
+  app.el('logVer').click();
+  assert(/sin imagen/.test(app.el('diagTexto').textContent) && !app.el('diag').hidden, 'se ve');
+  app.el('logBorrar').click();
+  assert(/No hay nada registrado/.test(app.el('diagTexto').textContent), 'se borra');
+});

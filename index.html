@@ -326,7 +326,7 @@ body.layout .movable *{pointer-events:none}
 /* Cuadro de diagnóstico: se pone encima de todo, en medio, para que no se pierda nunca */
 #diag{position:fixed;inset:auto 10px 10px 10px;z-index:30;background:var(--panel-solid);border:1px solid var(--line);
   border-radius:10px;padding:10px 12px;max-height:70vh;overflow:auto;font:12.5px/1.45 var(--body)}
-#diag h2{margin:0 0 6px;font:700 15px var(--display);text-transform:uppercase;letter-spacing:.03em}
+#diag h2{margin:4px 90px 18px 0;font:700 15px var(--display);text-transform:uppercase;letter-spacing:.03em}
 #diag pre{margin:0;white-space:pre-wrap;word-break:break-word;font:12px/1.5 ui-monospace,Consolas,monospace;color:var(--text)}
 #diag .btn{margin-top:8px}
 #diagCerrar{position:absolute;top:6px;right:8px}
@@ -545,6 +545,15 @@ body.layout .movable *{pointer-events:none}
           </div>
           <input id="ajustesArchivo" type="file" accept=".json,application/json" hidden>
         </div>
+        <div class="stack">
+          <p class="hint"><b>Registro de errores</b>: <span id="logInfo">vacío</span>. Se guarda solo en este dispositivo. No lleva
+          claves, pero sí el sitio de la ruta en el que pasó cada cosa.</p>
+          <div class="row">
+            <button class="btn" id="logVer" type="button">Ver</button>
+            <button class="btn" id="logCompartir" type="button">Compartir</button>
+            <button class="btn" id="logBorrar" type="button">Borrar</button>
+          </div>
+        </div>
         <label class="check" id="followRow"><input type="checkbox" id="followProfile" checked> Llevar la vista al punto marcado en el perfil</label>
         <div class="stack">
           <label for="playAlpha">Fondo de los cuadros al reproducir</label>
@@ -701,7 +710,7 @@ body.layout .movable *{pointer-events:none}
 <div id="netBadge" hidden>Sin conexión · usando mapas guardados</div>
 <div id="diag" hidden>
   <button class="btn" id="diagCerrar" type="button">Cerrar</button>
-  <h2>Diagnóstico</h2>
+  <h2 id="diagTitulo">Diagnóstico</h2>
   <pre id="diagTexto"></pre>
 </div>
 <div id="drop" hidden>Suelta el GPX aquí</div>
@@ -731,6 +740,28 @@ const RED = /\.vercel\.app$/.test(location.hostname) ? location.origin + '/redia
 const prefs = Object.assign({ exag: 1.5, labels: true, profile: true, alpha: 86, route: 'bike', seglen: 'auto', basemap: 'sat', follow: true, arrows: true, arrowStep: 'auto', playAlpha: 86, ovMtb: false, ovHike: false, ovLite: false, cyclosmAlpha: 100, ovNames: true, ovEdif: true, ovCat: false, catAlpha: 80, ovVvpp: false, ovMontes: false, ovCatRuta: true, ovPano: false, ovMly: false, mlyToken: '', ovGsv: false, gKey: '', player: true, svOff: 0, svPit: 0, svZoom: 1, tourModo: 'foot', tourN: 12, tourRadio: 3, tourCircular: true, tourParar: true, tourSv: true },
   (() => { try { return JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch (e) { return {}; } })());
 function savePrefs() { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (e) {} }
+
+/* ---------- Registro de errores ---------- */
+// Últimos avisos y errores, guardados solo en el dispositivo: se ven y se comparten desde Ajustes. Nunca lleva claves.
+// tipo: error (algo ha fallado) · aviso (no se ha encontrado algo) · info (contexto para entender lo anterior)
+const LOG = { max: 300, clave: 'pendientes3d.log', l: [], t: 0 };
+try { const g = JSON.parse(localStorage.getItem(LOG.clave)); if (Array.isArray(g)) LOG.l = g.slice(-LOG.max); } catch (e) {}
+const sinClaves = s => String(s).replace(/([?&](?:key|access_token|session|token)=)[^&\s"')]+/gi, '$1***').replace(/AIza[\w-]{20,}/g, '***').replace(/MLY\|[\w|]+/g, '***');
+function guardarLog() { clearTimeout(LOG.t); LOG.t = 0; try { localStorage.setItem(LOG.clave, JSON.stringify(LOG.l)); } catch (e) {} }
+function log(tipo, donde, texto) {
+  try {
+    const m = sinClaves(texto && texto.message ? texto.message : texto).slice(0, 600), u = LOG.l[LOG.l.length - 1];
+    if (u && u.m === m && u.d === donde) { u.n = (u.n || 1) + 1; u.t = Date.now(); }     // repetido: se cuenta
+    else LOG.l.push({ t: Date.now(), k: tipo, d: donde, m });
+    if (LOG.l.length > LOG.max) LOG.l.splice(0, LOG.l.length - LOG.max);
+    if (!LOG.t) LOG.t = setTimeout(guardarLog, 1500);
+  } catch (e) {}
+}
+window.addEventListener('error', e => { if (e.message) log('error', 'app', e.message + (e.filename ? ` (${String(e.filename).split('/').pop()}:${e.lineno})` : '')); });
+window.addEventListener('unhandledrejection', e => { const r = e.reason; log('error', 'app', 'sin atender: ' + (r && r.message || r) + (r && r.stack ? ' · ' + String(r.stack).split('\n').slice(1, 3).map(x => x.trim()).join(' < ') : '')); });
+window.addEventListener('pagehide', () => { if (LOG.t) guardarLog(); });
+window.addEventListener('offline', () => log('info', 'red', 'sin conexión'));
+window.addEventListener('online', () => log('info', 'red', 'vuelve la conexión'));
 
 /* ---------- Escala de color por pendiente ---------- */
 const BINS = [
@@ -966,6 +997,7 @@ const mapReady = new Promise(res => map.on('load', () => {
     const msg = (e && e.error && e.error.message) || 'error del mapa';
     if (!S.errorMapa || Date.now() - S.errorMapa.t > 5000) {
       S.errorMapa = { t: Date.now(), msg };
+      log('error', 'mapa', msg);
       setStatus('Aviso del mapa: ' + msg, true);
     }
   });
@@ -989,6 +1021,7 @@ const S = { raw: null, name: '', mode: 'gpx', hasEle: false, terrainEle: null, p
 // arranque) no pise a una más nueva (un .gpx abierto a mano o enviado desde otra aplicación).
 const CargaActual = { n: 0 };
 function setStatus(msg, err) {
+  if (err && msg) log('error', 'estado', msg);
   // Prioridad de los mensajes: los avisos importantes y el progreso de tareas de fondo mandan sobre
   // el estado normal (que analyze/render reescriben continuamente al terminar sus tareas).
   if (statusManda || progresoStatus.activo) return;
@@ -1021,6 +1054,7 @@ function quitarStatusProgreso() {
 // —por ejemplo el de un archivo recibido que no se ha podido abrir— antes de que el usuario lo lea.
 const StatusNota = { texto: '', error: false };
 function setStatusNota(msg, err) {
+  if (err && msg) log('error', 'aviso', msg);
   StatusNota.texto = msg || '';
   StatusNota.error = !!err;
   if (msg) {
@@ -1754,7 +1788,7 @@ function fgsvMostrar(f, rumbo, enMarcha) {
   if (enMarcha && f.pano && f.pano === FGSV.pano && Math.abs(angleDiff(FGSV.rumbo, rumbo || 0)) < 20) return;
   if (!FGSV.modo) {
     const n0 = ++FGSV.n; FGSV.busy = true; fgsvAviso(true);
-    cargarMapsJs(claveGoogle()).then(() => { if (!FGSV.modo) fgsvCrearVisores(); }).catch(() => { if (!FGSV.modo) FGSV.modo = 'embed'; })
+    cargarMapsJs(claveGoogle()).then(() => { if (!FGSV.modo) fgsvCrearVisores(); }).catch(e => { log('error', 'visor', e); if (!FGSV.modo) FGSV.modo = 'embed'; })
       .then(() => { if (n0 === FGSV.n) { FGSV.busy = false; fgsvMostrar(f, rumbo, enMarcha); } });
     return;
   }
@@ -1781,7 +1815,7 @@ function fgsvMostrar(f, rumbo, enMarcha) {
       google.maps.event.removeListener(l);
       if (n !== FGSV.n) return;
       if (G.getStatus() === 'OK') { orientar(); setTimeout(cambiar, FGSV.asentarJs); }
-      else { fgsvCancelar(); $('fotoMeta').textContent = 'Google no ha podido cargar esta imagen'; }
+      else { log('error', 'visor', `Google no carga la panorámica ${f.pano} (${G.getStatus()})`); fgsvCancelar(); $('fotoMeta').textContent = 'Google no ha podido cargar esta imagen'; }
     });
     if (f.pano) G.setPano(f.pano); else G.setPosition({ lat: f.lat, lng: f.lon });
     orientar();
@@ -1789,7 +1823,7 @@ function fgsvMostrar(f, rumbo, enMarcha) {
     v.onload = () => setTimeout(cambiar, FGSV.asentar);   // la página ha llegado; falta que pinte la imagen
     v.src = url;
   }
-  setTimeout(cambiar, FGSV.tope);
+  setTimeout(() => { if (n === FGSV.n && FGSV.busy) log('aviso', 'visor', `la imagen ${f.pano} tarda más de ${FGSV.tope / 1000} s (${FGSV.modo})`); cambiar(); }, FGSV.tope);
 }
 
 /* Flecha en el mapa: desde el punto en el que estamos, hacia donde mira la imagen */
@@ -1837,7 +1871,12 @@ async function mostrarFotos(ll, rumbo, { reproduccion = false, track = null, mir
     if (n !== FOTOS.pedido || !g.length) return;
     FOTOS.lista = g; FOTOS.idx = 0; FOTOS.error = ''; pintarFoto();
   });
+  if (fallos.length) log('error', 'fotos', fallos.join(' · '));
   if (n !== FOTOS.pedido) return;               // llegó otra petición más nueva
+  if (!lista.some(f => f.gsv && !f.ajena) && prefs.ovGsv && !fallos.length) {
+    const p = track && S.pts && S.pts[track.i], porque = p && SV_PORQUE.get(p.lat.toFixed(5) + ',' + p.lon.toFixed(5) + ',' + (mira ? 90 : 45));
+    log('aviso', 'Street View', `sin imagen de la calle en ${ll.lat.toFixed(5)},${ll.lng.toFixed(5)}${p ? ` (km ${(p.d / 1000).toFixed(2)}${mira ? ', ' + mira.nombre : ''})` : ''}${reproduccion ? ' reproduciendo' : ''}${porque ? ' · ' + porque : ''} · se enseñan ${lista.length}`);
+  }
   // Un tramo sin imagen de la calle no vacía la ficha en plena reproducción: se queda la anterior y se avisa
   if (reproduccion && !lista.length && FOTOS.lista.length) { $('fotoMeta').textContent = fallos.length ? 'No se pudo consultar: ' + fallos.join(' · ') : 'Sin imagen de la calle en este tramo'; return; }
   // Prioriza las fotos que miran hacia donde va la ruta
@@ -2089,13 +2128,16 @@ async function metadatosStreetView(lat, lon, radio = 40, interiores = false) {
 // hechos a pie, sobre todo. Por eso, si así no sale ninguna, se repite sin ese filtro, y los interiores se descartan
 // con los edificios del mapa.
 const SV_OFICIAL = new Map();
+const SV_PORQUE = new Map();      // punto → qué ha contestado Google cuando no se encuentra imagen (para el registro)
 function oficialCerca(lat, lon, max = 45) {
   const clave = lat.toFixed(5) + ',' + lon.toFixed(5) + ',' + max;
   if (SV_OFICIAL.has(clave)) return SV_OFICIAL.get(clave);
-  const kx = 111320 * Math.cos(lat * Math.PI / 180);
+  const kx = 111320 * Math.cos(lat * Math.PI / 180), traza = [];
+  const contar = l => { const c = {}; for (const x of l) { const k = !x ? 'fallo' : x.estado !== 'si' ? 'nada' : x.oficial ? 'Google' + (enEdificio(x.lat, x.lon) ? ' (en edificio)' : '') : '© ' + x.autor; c[k] = (c[k] || 0) + 1; } return Object.entries(c).map(([k, n]) => k + '×' + n).join(', '); };
   const buscar = async todas => {
     const vale = m => m.estado === 'si' && m.oficial && !(todas && enEdificio(m.lat, m.lon) === true);
     const m = await metadatosStreetView(lat, lon, max, todas);
+    traza.push((todas ? 'todas' : 'exterior') + ' a ' + max + ' m: ' + contar([m]));
     if (m.estado !== 'si') return null;                 // ni de Google ni de nadie
     if (vale(m)) return m;
     const puntos = [], anillo = (r, n, radio) => { for (let k = 0; k < n; k++) { const a = k * 2 * Math.PI / n; puntos.push([lat + r * Math.cos(a) / 110540, lon + r * Math.sin(a) / kx, radio, todas]); } };
@@ -2103,6 +2145,7 @@ function oficialCerca(lat, lon, max = 45) {
     else { anillo(12, 4, 9); anillo(26, 8, 14); if (max > 50) anillo(60, 10, 24); }
     const res = await Promise.allSettled(puntos.map(q => metadatosStreetView(...q)));
     if (res.every(x => x.status === 'rejected')) throw res[0].reason;
+    traza.push('alrededor: ' + contar(res.map(r => r.value)));
     let mejor = null;
     for (const r of res) {
       const x = r.status === 'fulfilled' ? r.value : null;
@@ -2112,7 +2155,11 @@ function oficialCerca(lat, lon, max = 45) {
     }
     return mejor;
   };
-  const p = (async () => (await buscar(false)) || (await buscar(true)))();
+  const p = (async () => {
+    const m = (await buscar(false)) || (await buscar(true));
+    if (!m) { SV_PORQUE.set(clave, traza.join(' | ')); if (SV_PORQUE.size > 500) SV_PORQUE.delete(SV_PORQUE.keys().next().value); }
+    return m;
+  })();
   SV_OFICIAL.set(clave, p);
   p.catch(() => SV_OFICIAL.delete(clave));
   if (SV_OFICIAL.size > 4000) SV_OFICIAL.delete(SV_OFICIAL.keys().next().value);
@@ -2464,7 +2511,7 @@ function cargarMapsJs(clave) {
   return GM_PROMESA;
 }
 // Si Google rechaza la clave para Maps JavaScript API, se pasa al Street View incrustado
-window.gm_authFailure = () => { if (FGSV.modo === 'js') { fgsvAEmbed(); if (!$('fotoCard').hidden && FOTOS.lista.length) pintarFoto(); } if (SVF.modo === 'js') svfAModoEmbed('la clave no admite Maps JavaScript API'); };
+window.gm_authFailure = () => { log('error', 'visor', 'Google rechaza la clave para Maps JavaScript API'); if (FGSV.modo === 'js') { fgsvAEmbed(); if (!$('fotoCard').hidden && FOTOS.lista.length) pintarFoto(); } if (SVF.modo === 'js') svfAModoEmbed('la clave no admite Maps JavaScript API'); };
 
 function svfCapa(k) { return $(k ? 'svfB' : 'svfA'); }
 function svfCrearVisores() {
@@ -3696,7 +3743,7 @@ async function turJson(url, ms, que) {
     const r = await fetch(url, ab ? { signal: ab.signal } : undefined);
     if (!r.ok) throw new Error('estado ' + r.status);
     return await r.json();
-  } catch (e) { throw new Error(navigator.onLine === false ? 'Sin conexión: las rutas turísticas necesitan internet.' : `${que} no responde ahora mismo. Prueba en unos minutos.`); }
+  } catch (e) { log('error', 'red', `${que}: ${e.message} · ${url.slice(0, 200)}`); throw new Error(navigator.onLine === false ? 'Sin conexión: las rutas turísticas necesitan internet.' : `${que} no responde ahora mismo. Prueba en unos minutos.`); }
   finally { if (t) clearTimeout(t); }
 }
 async function buscarCiudades(texto) {
@@ -4027,7 +4074,7 @@ function recuperarZoomTour() {
 }
 
 /* Panel */
-function turMsg(t, err) { $('tourMsg').textContent = t || ''; $('tourMsg').style.color = err ? 'var(--danger)' : ''; }
+function turMsg(t, err) { if (err && t) log('error', 'turismo', t); $('tourMsg').textContent = t || ''; $('tourMsg').style.color = err ? 'var(--danger)' : ''; }
 function turOcupado(on) { $('tourBuscar').disabled = on; $('tourRecalcular').disabled = on; }
 function turBotones() { const ok = !!TUR.resumen; $('tourGpx').disabled = !ok; $('tourVer').hidden = !ok; $('tourCompartir').disabled = !ok; }
 function abrirTour() {
@@ -4083,6 +4130,7 @@ async function crearRutaTuristica() {
     let carga;
     try { carga = loadTrack(`${TUR.ciudad.nombre} turística`, densify(r.coords, 20), true, '', visitas); }
     finally { TUR.cargando = false; }     // loadTrack lo consulta nada más empezar
+    log('info', 'turismo', `ruta de ${TUR.ciudad.nombre}: ${sel.length} visitas, ${Math.round(r.largo)} m, repetidos ${Math.round(r.repetido)} m, sin Street View ${r.sinSv == null ? 'no comprobado' : Math.round(r.sinSv) + ' m'}`);
     TUR.resumen = `${sel.length} visitas · ${(r.largo / 1000).toLocaleString('es-ES', { maximumFractionDigits: 1 })} km · ` +
       (r.repetido < 50 ? 'sin repetir calles' : `${fmtInt(r.repetido)} m repetidos (${Math.round(r.repetido / r.largo * 100)} %)`) +
       (r.sinSv == null ? '' : ` · ${Math.round(100 * (1 - Math.min(1, r.sinSv / r.largo)))} % con Street View`);
@@ -4417,9 +4465,9 @@ async function nativeWrite(f, dir) {
   await FS.writeFile({ path, data, directory: dir, encoding: 'utf8', recursive: true });
   return (await FS.getUri({ path, directory: dir })).uri;
 }
-async function nativeShare(f) {
+async function nativeShare(f, titulo = 'Enviar GPX a…') {
   const uri = await nativeWrite(f, 'CACHE');
-  await plugin('Share').share({ title: f.name, files: [uri], dialogTitle: 'Enviar GPX a…' });
+  await plugin('Share').share({ title: f.name, files: [uri], dialogTitle: titulo });
 }
 $('exportGpx').addEventListener('click', async () => {
   if (!S.pts) return;
@@ -4476,6 +4524,41 @@ $('ajustesGuardar').addEventListener('click', async () => {
   setTimeout(() => URL.revokeObjectURL(url), 4000);
   setStatus(`Copia de los ajustes descargada: ${nombre}`);
 });
+/* Registro de errores: ver, compartir y borrar */
+function textoLog() {
+  const dos = x => String(x).padStart(2, '0');
+  const hora = t => { const d = new Date(t); return `${dos(d.getDate())}/${dos(d.getMonth() + 1)} ${dos(d.getHours())}:${dos(d.getMinutes())}:${dos(d.getSeconds())}`; };
+  const capas = Object.keys(prefs).filter(k => /^ov/.test(k) && prefs[k] === true).join(', ');
+  return [
+    `Pendientes 3D · ${versionCargada || versionPublicada || 'versión desconocida'} · ${NATIVE ? 'app Android' : 'web'} · ${hora(Date.now())}`,
+    `Ventana ${window.innerWidth}×${window.innerHeight} · ${navigator.onLine === false ? 'sin conexión' : 'con conexión'} · ${navigator.userAgent || ''}`,
+    `Ruta: ${S.name || 'ninguna'}${S.pts && S.pts.length ? ` (${(S.pts[S.pts.length - 1].d / 1000).toFixed(1)} km, ${S.visitas.length} monumentos)` : ''} · capas: ${capas || 'ninguna'} · visor: ${FGSV.modo || 'sin usar'}`,
+    '',
+    ...(LOG.l.length ? LOG.l.slice().reverse().map(x => `${hora(x.t)} [${x.k}] ${x.d}: ${x.m}${x.n > 1 ? ` (×${x.n})` : ''}`) : ['No hay nada registrado.'])
+  ].join('\n');
+}
+function pintarLogInfo() {
+  const e = LOG.l.filter(x => x.k === 'error').length, a = LOG.l.filter(x => x.k === 'aviso').length;
+  $('logInfo').textContent = LOG.l.length ? `${e} error${e === 1 ? '' : 'es'} y ${a} aviso${a === 1 ? '' : 's'}` : 'vacío';
+}
+$('settings').addEventListener('toggle', pintarLogInfo);
+$('logVer').addEventListener('click', () => { pintarLogInfo(); $('diagTitulo').textContent = 'Registro de errores'; $('diagTexto').textContent = textoLog(); $('diag').hidden = false; });
+$('logBorrar').addEventListener('click', () => { LOG.l = []; guardarLog(); pintarLogInfo(); if (!$('diag').hidden) $('diagTexto').textContent = textoLog(); });
+$('logCompartir').addEventListener('click', async () => {
+  const nombre = `pendientes3d-registro-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.txt`;
+  const f = new File([textoLog()], nombre, { type: 'text/plain' });
+  try {
+    if (NATIVE) await nativeShare(f, 'Enviar el registro a…');
+    else if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: nombre });
+    else {
+      const url = URL.createObjectURL(f), a = document.createElement('a');
+      a.href = url; a.download = nombre; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      setStatus(`Registro descargado: ${nombre}`);
+    }
+  } catch (e) { if (e.name !== 'AbortError' && !/cancel/i.test(String(e && e.message))) setStatus('No se pudo compartir el registro. Con «Ver» puedes copiar el texto.', true); }
+});
+pintarLogInfo();
 $('ajustesRestaurar').addEventListener('click', () => { $('ajustesArchivo').value = ''; $('ajustesArchivo').click(); });
 $('ajustesArchivo').addEventListener('change', async e => {
   const f = e.target.files && e.target.files[0];
@@ -5116,7 +5199,7 @@ $('buscarAct').addEventListener('click', () => buscarActualizacion(true));
 // el problema de «no se mueve la vista» está en el encuadre o en el hueco que dejan los paneles.
 function infoEncuadre() {
   const el = $('diag'), pre = $('diagTexto');
-  const mostrar = lineas => { pre.textContent = lineas.join('\n'); el.hidden = false; };
+  const mostrar = lineas => { $('diagTitulo').textContent = 'Diagnóstico'; pre.textContent = lineas.join('\n'); el.hidden = false; };
   try {
     const e = S.ultimoEncuadre;
     const c = map.getCenter();

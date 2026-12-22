@@ -73,6 +73,8 @@ un punto y guardar el mapa de una ruta para usarla sin cobertura.
 - Ficha de fotos: con imágenes de varias fuentes en el punto, botones Google / Panoramax / Mapillary para elegir.
   Se mueve con el asa ✥ y se le cambia el tamaño con el asa ⤢ (doble toque en cada una: lo deshace) y ⇄ pone la imagen a pantalla completa con el
   mapa en un recuadro (tocando el recuadro se elige otro punto); en esa vista ✥ y ⤡ mueven y redimensionan el recuadro del mapa.
+- Ajustes → Registro de errores: los últimos 300 errores y avisos (red, mapa, visor de Google, por qué no se encontró
+  imagen en un punto), guardados en el dispositivo y sin claves, para verlos, compartirlos en .txt o borrarlos.
 - Ajustes → Copia de seguridad de los ajustes: guarda y restaura un .json con todas las preferencias (incluidos
   el token de Mapillary y la clave de Google) para otro dispositivo o tras reinstalar.
 - **Fotos a pie de camino**: cobertura de **Panoramax** (azul, sin clave) y **Mapillary** (verde, con un
