@@ -218,7 +218,8 @@ await test('TU17', 'Turismo: en un monumento sale primero la imagen de Google y 
   await a.mostrarFotosMonumento(v, 50);
   eq(a.FOTOS.lista[0].pano, 'CALLE', 'primero Google');
   eq(a.FOTOS.lista.slice(1).map(x => x.pano).sort().join(), 'NAVE,PATIO', 'después las de particulares, sin repetir');
-  app.el('fotoNext').click();
+  assert(/data-de="Street View de particulares" data-paso="1"/.test(app.el('fotoFuentes').innerHTML), 'los ‹ › van en la pestaña de particulares');
+  a.pasarFoto('Street View de particulares', 1);
   assert(/^Foto de Ana · /.test(app.el('fotoMeta').textContent), app.el('fotoMeta').textContent);
   await a.mostrarFotosTrack(50);
   eq(a.FOTOS.lista.map(x => x.pano).join(), 'CALLE', 'en la ruta no hay fotos ajenas');
@@ -340,4 +341,13 @@ await test('RP3', 'Reproductor: la cámara sigue la altitud del terreno y, en ru
   a.startPlay(); a.PLAY.last = -100; a.playFrame(0);
   eq(saltos[0].zoom, undefined, 'en un track normal no se toca el zoom');
   a.pausePlay();
+});
+
+await test('FV35', 'Fotos: los ‹ › de una pestaña recorren solo esa fuente, en círculo', () => {
+  const { app, a } = abrir(), P = 'Street View de particulares';
+  const f = (fuente, id) => ({ fuente, id, img: 'x' + id, dist: 1, ver: '' });
+  a.FOTOS.lista = [f('Google Street View', 1), f(P, 2), f(P, 3), f(P, 4)]; a.FOTOS.idx = 0; a.FOTOS.ll = { lat: 37, lng: -3 };
+  const pasos = [1, 1, 1, 1, -1].map(s => { a.pasarFoto(P, s); return a.FOTOS.lista[a.FOTOS.idx].id; });
+  eq(pasos.join(), '2,3,4,2,4', 'orden');
+  assert(/Particulares · 3\/3/.test(app.el('fotoFuentes').innerHTML), 'marca por cuál va');
 });

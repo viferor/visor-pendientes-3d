@@ -71,7 +71,8 @@ un punto y guardar el mapa de una ruta para usarla sin cobertura.
 - Tocar o arrastrar el perfil durante la reproducción salta a ese punto y sigue reproduciendo.
 - Con Street View o fotos activados, tocar el mapa lejos del track (a más de 30 px) enseña la imagen de ese
   punto (Street View primero, mirando hacia donde mira el mapa) con un punto azul; cerca del track, marca el track.
-- Ficha de fotos: con imágenes de varias fuentes en el punto, botones Google / Panoramax / Mapillary para elegir.
+- Ficha de fotos: con imágenes de varias fuentes en el punto, botones Google / Particulares / Panoramax / Mapillary para elegir,
+  cada uno con sus ‹ › si tiene varias.
   Se mueve con el asa ✥ y se le cambia el tamaño con el asa ⤢ (doble toque en cada una: lo deshace) y ⇄ pone la imagen a pantalla completa con el
   mapa en un recuadro (tocando el recuadro se elige otro punto); en esa vista ✥ y ⤡ mueven y redimensionan el recuadro del mapa.
 - Ajustes → Registro de errores: los últimos 300 errores y avisos (red, mapa, visor de Google, por qué no se encontró

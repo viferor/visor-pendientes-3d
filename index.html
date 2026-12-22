@@ -162,7 +162,11 @@ body.ver-nombres .visita span{display:block}
   z-index:9;display:flex;flex-direction:column;gap:10px;padding:12px;background:var(--panel-solid);border:1px solid var(--line);border-radius:12px;max-height:min(62vh, calc(100% - var(--profile-h) - 110px))}
 /* La ficha de fotos sube para que se vean las dos, si no se ha movido a otro sitio */
 body.con-visita:not(.foto-grande) #fotoCard{bottom:calc(var(--profile-h) + var(--safe-area-inset-bottom, env(safe-area-inset-bottom,0px)) + 56px + min(var(--visita-h, 144px), 220px))}
-body.foto-grande #visitaCard:not(.grande){bottom:calc(var(--profile-h) + var(--safe-area-inset-bottom, env(safe-area-inset-bottom,0px)) + 76px)}
+/* Con la imagen en grande, el reproductor va por encima de las pestañas y los botones de la ficha; con un monumento
+   abierto se aparta, porque la reproducción está parada y su ficha ya tiene «Seguir» */
+body.foto-grande #player{bottom:calc(var(--profile-h) + var(--safe-area-inset-bottom, env(safe-area-inset-bottom,0px)) + 140px)}
+body.foto-grande.con-visita #player{display:none}
+body.foto-grande #visitaCard:not(.grande){bottom:calc(var(--profile-h) + var(--safe-area-inset-bottom, env(safe-area-inset-bottom,0px)) + 136px)}
 #visitaCab{display:flex;gap:12px;align-items:flex-start}
 #visitaMini{flex:none;width:76px;height:76px;border-radius:7px;object-fit:cover;background:rgba(255,255,255,.06)}
 #visitaCab div{flex:1;min-width:0}
@@ -255,13 +259,17 @@ body.sv-full #profile{z-index:3}
 #svBtn.on{background:var(--paint);color:#111}
 #playerCerrar{flex:none;background:none;border:0;color:var(--muted);font-size:22px;line-height:1;padding:2px 4px;cursor:pointer}
 #fotoCard #fotoVacia{color:var(--muted);font-size:12.5px;padding:12px;text-align:center}
-#fotoFuentes{display:flex;gap:5px;flex-wrap:wrap}
-#fotoFuentes button{flex:1;min-width:0;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--muted);border-radius:6px;padding:4px 6px;font:600 11.5px var(--body);cursor:pointer;white-space:nowrap}
+/* Pestañas de las fuentes; la que tiene varias fotos lleva sus propios ‹ › grandes, para pulsarlos con el pulgar */
+#fotoFuentes{display:flex;gap:6px}
+#fotoFuentes .fuente{flex:1;min-width:0;display:flex;gap:4px}
+#fotoFuentes .fuente.varias{flex:2.4}
+#fotoFuentes button[data-paso]{flex:none;width:48px;font-size:24px;line-height:1;color:var(--text)}
+#fotoFuentes button{flex:1;min-width:0;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--muted);border-radius:6px;padding:4px 6px;min-height:44px;font:600 13px/1.2 var(--body);cursor:pointer;overflow:hidden;text-overflow:ellipsis}
 #fotoFuentes button.on{background:var(--paint);color:#111;border-color:transparent}
 #fotoCard .foto-meta{margin:0;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 #fotoCard .row{flex-wrap:nowrap}
 #fotoCard .btn{padding:7px 8px;font-size:13px;text-decoration:none;flex:1}
-#fotoCard #fotoPrev, #fotoCard #fotoNext, #fotoCard #fotoCerrar, #fotoCard #fotoInvertir{flex:none;width:34px}
+#fotoCard #fotoCerrar, #fotoCard #fotoInvertir{flex:none;width:34px}
 #fotoCard #fotoInvertir[aria-pressed="true"]{background:var(--paint);color:#111}
 /* Asa para cambiar el tamaño del visor (esquina de arriba a la derecha) */
 #fotoTam{position:absolute;top:-11px;right:-11px;z-index:2;width:30px;height:30px;border-radius:50%;border:1px solid var(--line);
@@ -692,8 +700,6 @@ body.layout .movable *{pointer-events:none}
   <div id="fotoFuentes" hidden></div>
   <p class="foto-meta" id="fotoMeta"></p>
   <div class="row">
-    <button class="btn" id="fotoPrev" type="button" aria-label="Foto anterior">‹</button>
-    <button class="btn" id="fotoNext" type="button" aria-label="Foto siguiente">›</button>
     <a class="btn" id="fotoAbrir" target="_blank" rel="noopener">Ampliar</a>
     <a class="btn primary" id="fotoSV" target="_blank" rel="noopener" title="Abre Google Maps en este punto">Street View</a>
     <button class="btn" id="fotoInvertir" type="button" aria-pressed="false" aria-label="Imagen a pantalla completa y mapa en recuadro" title="Imagen a pantalla completa y mapa en recuadro">⇄</button>
@@ -1693,15 +1699,28 @@ const NOMBRE_CORTO = { 'Google Street View': 'Google', 'Street View de particula
 function pintarFuentes() {
   const box = $('fotoFuentes'), fuentes = [];
   for (const f of FOTOS.lista) if (!fuentes.includes(f.fuente)) fuentes.push(f.fuente);
-  box.hidden = fuentes.length < 2;
+  box.hidden = FOTOS.lista.length < 2;
   if (box.hidden) { box.innerHTML = ''; return; }
-  const actual = FOTOS.lista[FOTOS.idx] && FOTOS.lista[FOTOS.idx].fuente;
-  box.innerHTML = fuentes.map(fu => `<button type="button" data-fuente="${fu}" class="${fu === actual ? 'on' : ''}">` +
-    `${NOMBRE_CORTO[fu] || fu} · ${FOTOS.lista.filter(x => x.fuente === fu).length}</button>`).join('');
+  const vista = FOTOS.lista[FOTOS.idx], actual = vista && vista.fuente;
+  box.innerHTML = fuentes.map(fu => {
+    const suyas = FOTOS.lista.filter(x => x.fuente === fu), n = suyas.length, on = fu === actual, corto = NOMBRE_CORTO[fu] || fu;
+    const paso = (s, t, txt) => n > 1 ? `<button type="button" data-de="${fu}" data-paso="${s}" aria-label="${txt} de ${corto}">${t}</button>` : '';
+    return `<div class="fuente${n > 1 ? ' varias' : ''}">${paso(-1, '‹', 'Foto anterior')}` +
+      `<button type="button" data-fuente="${fu}" class="${on ? 'on' : ''}">${corto} · ${on && n > 1 ? suyas.indexOf(vista) + 1 + '/' : ''}${n}</button>${paso(1, '›', 'Foto siguiente')}</div>`;
+  }).join('');
+}
+// Pasa a la foto anterior o siguiente de una fuente; si se estaba viendo otra, entra en esa por el principio o el final
+function pasarFoto(fuente, sentido) {
+  const suyas = FOTOS.lista.filter(x => x.fuente === fuente), k = suyas.indexOf(FOTOS.lista[FOTOS.idx]);
+  if (!suyas.length) return;
+  const f = suyas[k < 0 ? (sentido > 0 ? 0 : suyas.length - 1) : (k + sentido + suyas.length) % suyas.length];
+  FOTOS.idx = FOTOS.lista.indexOf(f);
+  pintarFoto();
 }
 $('fotoFuentes').addEventListener('click', e => {
   const b = e.target && e.target.closest ? e.target.closest('button') : null;
   if (!b) return;
+  if (b.dataset.paso) { pasarFoto(b.dataset.de, +b.dataset.paso); return; }
   const i = FOTOS.lista.findIndex(x => x.fuente === b.dataset.fuente);
   if (i >= 0) { FOTOS.idx = i; pintarFoto(); }
 });
@@ -1712,7 +1731,6 @@ function pintarFoto() {
   const ll = FOTOS.ll;
   $('fotoSV').href = enlaceStreetView(ll.lat, ll.lng, FOTOS.rumbo);
   const varias = FOTOS.lista.length > 1;
-  $('fotoPrev').hidden = $('fotoNext').hidden = !varias;
   card.classList.toggle('google', !!(f && f.gsv));
   if (!f || !f.gsv) fgsvVaciar();
   if (!f) {
@@ -1897,8 +1915,6 @@ function mostrarFotosTrack(i, opciones) {
   let rumbo = NaN; try { rumbo = rumboCalle(i, dir); } catch (e) {}
   return mostrarFotos({ lng: p.lon, lat: p.lat }, rumbo, { ...opciones, track: { i, dir } });
 }
-$('fotoPrev').addEventListener('click', () => { if (FOTOS.lista.length) { FOTOS.idx = (FOTOS.idx - 1 + FOTOS.lista.length) % FOTOS.lista.length; pintarFoto(); } });
-$('fotoNext').addEventListener('click', () => { if (FOTOS.lista.length) { FOTOS.idx = (FOTOS.idx + 1) % FOTOS.lista.length; pintarFoto(); } });
 $('fotoCerrar').addEventListener('click', () => { fotoGrande(false); $('fotoCard').hidden = true; FOTOS.pedido++; if (PUNTO_FOTO) PUNTO_FOTO.remove(); pintarFlecha(); });
 // ⇄ Invertir: la imagen pasa a ocupar la pantalla y el mapa queda en un recuadro (y al revés)
 function fotoGrande(on) {
@@ -1910,6 +1926,7 @@ function fotoGrande(on) {
   $('fotoInvertir').title = on ? 'Mapa a pantalla completa y la imagen en su recuadro' : 'Imagen a pantalla completa y mapa en recuadro';
   // El mapa cambia de tamaño: se le avisa y se centra en el punto de la imagen
   requestAnimationFrame(() => {
+    MOVABLE.forEach(m => { if (m.key === 'player') placeMovable(m); });
     try { map.resize(); } catch (e) {}
     if (FOTOS.ll) try { map.jumpTo({ center: [FOTOS.ll.lng, FOTOS.ll.lat] }); } catch (e) {}
     if (!on) placeMovable(MOVABLE.find(m => m.key === 'foto') || { el: $('fotoCard'), key: 'foto' });
@@ -3384,7 +3401,9 @@ function placeMovable(m) {
   if (pos.w) el.style.width = Math.min(pos.w, innerWidth - 8) + 'px';
   const r = el.getBoundingClientRect(), W = innerWidth, H = innerHeight;
   const x = Math.min(Math.max(pos.x * W, 4), Math.max(4, W - r.width - 4));
-  const y = Math.min(Math.max(pos.y * H, 4), Math.max(4, H - r.height - 4));
+  // Si se había colocado abajo, en la imagen grande no puede tapar los controles de la ficha
+  const suelo = m.key === 'player' && document.body.classList.contains('foto-grande') ? $('fotoCaja').getBoundingClientRect().bottom : H;
+  const y = Math.min(Math.max(pos.y * H, 4), Math.max(4, suelo - r.height - 4));
   Object.assign(el.style, { left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto', transform: 'none' });
 }
 function makeMovable(el, key, keepWidth) {
@@ -4068,7 +4087,7 @@ function abrirVisita(v, i, parada = false) {
   const sig = S.visitas[i + (PLAY.speed < 0 ? -1 : 1)];
   if (parada && sig && /^Q\d+$/.test(sig.id || '')) infoMonumento(sig.id).then(x => { if (x.foto) new Image().src = x.foto; }).catch(() => {});
 }
-function cerrarVisita() { document.body.classList.remove('con-visita'); verInterior(false); FICHA.v = null; FICHA.n++; $('visitaCard').hidden = true; }
+function cerrarVisita() { document.body.classList.remove('con-visita'); if (document.body.classList.contains('foto-grande')) MOVABLE.forEach(m => { if (m.key === 'player') placeMovable(m); }); verInterior(false); FICHA.v = null; FICHA.n++; $('visitaCard').hidden = true; }
 $('visitaCerrar').addEventListener('click', cerrarVisita);
 $('visitaVerInt').addEventListener('click', () => verInterior($('visitaInterior').hidden));
 $('visitaIntGrande').addEventListener('click', () => interiorGrande(!$('visitaCard').classList.contains('grande')));
