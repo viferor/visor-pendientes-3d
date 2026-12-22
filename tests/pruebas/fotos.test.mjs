@@ -422,8 +422,8 @@ await test('FV32', 'Street View en la ruta: descarta las fotos de particulares (
   eq(a.FOTOS.lista[0].pano, 'CALLE', 'en la ruta');
   const soloBar = appConTrack(() => resp({ status: 'OK', pano_id: 'BAR', copyright: '© Bar Pepe', location: { lat: lat0, lng: -3 } })).a;
   soloBar.S.pts = a.S.pts; soloBar.prefs.ovGsv = true;
-  await soloBar.mostrarFotosTrack(10);
-  eq(soloBar.FOTOS.lista.length, 0, 'si solo hay interiores, ninguna');
+  await soloBar.mostrarFotosTrack(10, { reproduccion: true });
+  eq(soloBar.FOTOS.lista.length, 0, 'si solo hay interiores, ninguna en la reproducción');
   await soloBar.mostrarFotos({ lat: lat0, lng: -3 }, 0);
   eq(soloBar.FOTOS.lista.length, 1, 'tocando un punto suelto del mapa sí se enseña');
 });

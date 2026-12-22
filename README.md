@@ -83,8 +83,8 @@ un punto y guardar el mapa de una ruta para usarla sin cobertura.
   de Maps JavaScript API, creados una vez y reutilizados (Google cobra por visor creado; si no cargan, el incrustado): la siguiente se pide con antelación (lo que tarda en cargar a esa velocidad) y se carga por detrás,
   y se cambia cuando ya tiene imagen, sin pasar por blanco ni negro.
   Una flecha en el punto del mapa señala hacia dónde se mira, también al girar la imagen con el dedo.
-  En la ruta solo se usan panorámicas de Google («© Google»), no las esféricas de particulares y negocios, que suelen
-  ser interiores; miran hacia donde sigue la ruta en esa misma calle (25 m por delante).
+  En la ruta se usan las panorámicas de Google («© Google»), también las que no tiene clasificadas como exteriores
+  (puentes, calles peatonales), y no las esféricas de particulares ni las que caen dentro de un edificio del mapa; miran hacia donde sigue la ruta en esa misma calle (25 m por delante).
 
 ### Sin cobertura
 

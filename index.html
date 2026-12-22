@@ -1701,7 +1701,7 @@ function pintarFoto() {
   pintarFlecha();
   $('fotoAbrir').href = f.ver;
   const fecha = f.fecha ? new Date(f.fecha).toLocaleDateString('es-ES', { year: 'numeric', month: 'short' }) : '';
-  $('fotoMeta').textContent = `${f.ajena ? 'Foto de ' + (f.autor || 'un particular') : f.fuente} · a ${Math.round(f.dist)} m${fecha ? ' · ' + fecha : ''}` +
+  $('fotoMeta').textContent = `${f.ajena || f.autor ? 'Foto de ' + (f.autor || 'un particular') : f.fuente} · a ${Math.round(f.dist)} m${fecha ? ' · ' + fecha : ''}` +
     (varias ? ` · ${FOTOS.idx + 1}/${FOTOS.lista.length}` : '');
 }
 // Street View en la ficha. Cada imagen es una página nueva de Google que tarda 1,5-2 s (blanco, negro, borroso y
@@ -1839,7 +1839,7 @@ async function mostrarFotos(ll, rumbo, { reproduccion = false, track = null, mir
   });
   if (n !== FOTOS.pedido) return;               // llegó otra petición más nueva
   // Un tramo sin imagen de la calle no vacía la ficha en plena reproducción: se queda la anterior y se avisa
-  if (reproduccion && !lista.length && !fallos.length && FOTOS.lista.length) { $('fotoMeta').textContent = 'Sin imagen de la calle en este tramo'; return; }
+  if (reproduccion && !lista.length && FOTOS.lista.length) { $('fotoMeta').textContent = fallos.length ? 'No se pudo consultar: ' + fallos.join(' · ') : 'Sin imagen de la calle en este tramo'; return; }
   // Prioriza las fotos que miran hacia donde va la ruta
   if (Number.isFinite(rumbo)) {
     const peso = f => f.dist + (Number.isFinite(f.rumbo) ? Math.abs(((f.rumbo - rumbo + 540) % 360) - 180) / 6 : 15);
@@ -2084,30 +2084,64 @@ async function metadatosStreetView(lat, lon, radio = 40, interiores = false) {
 // más próxima, y en el centro de una ciudad suele ser una foto esférica de un particular o un negocio (portales, bares,
 // patios); las de Google llevan «© Google». Si la primera es ajena se pregunta también alrededor del punto. Los
 // metadatos no se cobran.
+//
+// Con source=outdoor Google calla las imágenes que no tiene clasificadas como exteriores: puentes y calles peatonales
+// hechos a pie, sobre todo. Por eso, si así no sale ninguna, se repite sin ese filtro, y los interiores se descartan
+// con los edificios del mapa.
 const SV_OFICIAL = new Map();
 function oficialCerca(lat, lon, max = 45) {
   const clave = lat.toFixed(5) + ',' + lon.toFixed(5) + ',' + max;
   if (SV_OFICIAL.has(clave)) return SV_OFICIAL.get(clave);
-  const p = (async () => {
-    const m = await metadatosStreetView(lat, lon, max);
+  const kx = 111320 * Math.cos(lat * Math.PI / 180);
+  const buscar = async todas => {
+    const vale = m => m.estado === 'si' && m.oficial && !(todas && enEdificio(m.lat, m.lon) === true);
+    const m = await metadatosStreetView(lat, lon, max, todas);
     if (m.estado !== 'si') return null;                 // ni de Google ni de nadie
-    if (m.oficial) return m;
-    const kx = 111320 * Math.cos(lat * Math.PI / 180), puntos = [];
-    const anillo = (r, n, radio) => { for (let k = 0; k < n; k++) { const a = k * 2 * Math.PI / n; puntos.push([lat + r * Math.cos(a) / 110540, lon + r * Math.sin(a) / kx, radio]); } };
+    if (vale(m)) return m;
+    const puntos = [], anillo = (r, n, radio) => { for (let k = 0; k < n; k++) { const a = k * 2 * Math.PI / n; puntos.push([lat + r * Math.cos(a) / 110540, lon + r * Math.sin(a) / kx, radio, todas]); } };
     if (max <= 30) anillo(max * 0.6, 4, Math.round(max * 0.6));
-    else { anillo(26, 6, 18); if (max > 50) anillo(60, 10, 24); }
-    const res = await Promise.all(puntos.map(q => metadatosStreetView(...q)));
+    else { anillo(12, 4, 9); anillo(26, 8, 14); if (max > 50) anillo(60, 10, 24); }
+    const res = await Promise.allSettled(puntos.map(q => metadatosStreetView(...q)));
+    if (res.every(x => x.status === 'rejected')) throw res[0].reason;
     let mejor = null;
-    for (const x of res) if (x.estado === 'si' && x.oficial) {
+    for (const r of res) {
+      const x = r.status === 'fulfilled' ? r.value : null;
+      if (!x || !vale(x)) continue;
       const dist = haversine({ lat, lon }, x);
       if (dist <= max && (!mejor || dist < mejor.dist)) mejor = { ...x, dist };
     }
     return mejor;
-  })();
+  };
+  const p = (async () => (await buscar(false)) || (await buscar(true)))();
   SV_OFICIAL.set(clave, p);
   p.catch(() => SV_OFICIAL.delete(clave));
   if (SV_OFICIAL.size > 4000) SV_OFICIAL.delete(SV_OFICIAL.keys().next().value);
   return p;
+}
+// ¿Está el punto dentro de un edificio del mapa? true, false o null si esa zona aún no está cargada
+const EDIF = { t: 0, l: [] };
+function enEdificio(lat, lon) {
+  if (Date.now() - EDIF.t > 2000) {
+    EDIF.t = Date.now(); EDIF.l = [];
+    try {
+      for (const f of map.querySourceFeatures('ofm', { sourceLayer: 'building' })) {
+        const g = f.geometry; if (!g) continue;
+        for (const c of g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []) {
+          let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+          for (const [x, y] of c[0]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+          EDIF.l.push({ c, x0, x1, y0, y1 });
+        }
+      }
+    } catch (e) {}
+  }
+  const dentro = a => { let r = false; for (let i = 0, j = a.length - 1; i < a.length; j = i++) if ((a[i][1] > lat) !== (a[j][1] > lat) && lon < (a[j][0] - a[i][0]) * (lat - a[i][1]) / (a[j][1] - a[i][1]) + a[i][0]) r = !r; return r; };
+  let cerca = false;
+  for (const e of EDIF.l) {
+    if (lon < e.x0 - 0.002 || lon > e.x1 + 0.002 || lat < e.y0 - 0.0015 || lat > e.y1 + 0.0015) continue;
+    cerca = true;
+    if (lon >= e.x0 && lon <= e.x1 && lat >= e.y0 && lat <= e.y1 && dentro(e.c[0]) && !e.c.slice(1).some(dentro)) return true;
+  }
+  return cerca ? false : null;
 }
 // Todas las panorámicas (de Google o de particulares, también interiores) a menos de 80 m de un monumento. Como Google
 // solo contesta con la más próxima a cada punto, se pregunta en el centro y en dos anillos.
@@ -2141,12 +2175,13 @@ async function fotosAjenas(v) {
     id: m.pano, pano: m.pano, lat: m.lat, lon: m.lon, fecha: m.fecha, autor: m.autor, alMonumento: m.alMonumento,
     ver: `https://www.google.com/maps/@?api=1&map_action=pano&pano=${encodeURIComponent(m.pano)}` }));
 }
-// Interior de un monumento: [{ pano, autor, recorrido, rumbo }]. Es interior lo que Google no da al pedir solo exteriores
-// en ese mismo sitio. recorrido: la panorámica está enlazada con otras y se puede andar por ellas; de cada autor se
+// Interior de un monumento: [{ pano, autor, recorrido, rumbo }]. Es interior lo que cae dentro de un edificio del mapa
+// y Google no da como exterior en ese mismo sitio. recorrido: la panorámica está enlazada con otras y se puede andar por ellas; de cada autor se
 // deja una sola entrada, porque desde ella se llega al resto.
 async function interioresDe(v) {
   const dentro = [];
   await enParalelo(await panosAlrededor(v), 6, async m => {
+    if (enEdificio(m.lat, m.lon) !== true) return;
     const f = await metadatosStreetView(m.lat, m.lon, 5);
     if (f.estado !== 'si' || f.pano !== m.pano) dentro.push(m);
   });
@@ -2172,7 +2207,11 @@ function mostrarFotosMonumento(v, i) {
 }
 // Imagen de la calle para el punto i del track (en la parada de un monumento se busca algo más lejos)
 async function panoramaDeCalle(i, max = 45) {
-  return (await oficialCerca(S.pts[i].lat, S.pts[i].lon, max)) || { estado: 'no' };
+  const p = S.pts[i], m = await oficialCerca(p.lat, p.lon, max);
+  if (m) return m;
+  // Hay calles que solo ha fotografiado un ayuntamiento o una empresa: vale si es exterior y está en la propia calle
+  const x = await metadatosStreetView(p.lat, p.lon, 20);
+  return x.estado === 'si' && enEdificio(x.lat, x.lon) === false ? x : { estado: 'no' };
 }
 // Posición exacta a d metros del inicio (los puntos del track pueden estar a 20 m unos de otros)
 function puntoEn(d) {
@@ -2205,8 +2244,9 @@ function rumboCalle(i, dir = 1, foto = null) {
 async function fotosGoogle(ll, radio) {
   const enRuta = FOTOS.track && S.pts && S.pts[FOTOS.track.i];
   const m = enRuta ? await panoramaDeCalle(FOTOS.track.i, FOTOS.mira ? 90 : 45) : await metadatosStreetView(ll.lat, ll.lng, Math.min(50, radio));
-  if (m.estado !== 'si') return [];
-  return [{ fuente: 'Google Street View', gsv: true, id: m.pano || `${m.lat},${m.lon}`, pano: m.pano, lat: m.lat, lon: m.lon,
+  // Al tocar un punto de la ruta sin imagen de la calle, se enseñan las de particulares antes que nada
+  if (m.estado !== 'si') return enRuta && !FOTOS.mira && !FOTOS.enMarcha ? fotosAjenas({ lat: ll.lat, lon: ll.lng }) : [];
+  return [{ fuente: 'Google Street View', gsv: true, autor: enRuta && m.oficial === false ? m.autor : '', id: m.pano || `${m.lat},${m.lon}`, pano: m.pano, lat: m.lat, lon: m.lon,
     fecha: m.fecha, ver: enlaceStreetView(m.lat, m.lon, FOTOS.rumbo) }];
 }
 // Puntos de la ruta que se comprueban: cada 150 m (o más separados en rutas largas, como mucho 300)
@@ -3868,6 +3908,8 @@ async function buscarInterior(v) {
   FICHA.int = []; FICHA.intIdx = 0;
   $('visitaVerInt').hidden = true;
   let l = [];
+  // Hacen falta los edificios de alrededor: si el mapa aún los está cargando, se espera un poco
+  for (let k = 0; k < 8 && enEdificio(v.lat, v.lon) === null; k++) { await new Promise(r => setTimeout(r, 1000)); if (FICHA.n !== n) return; }
   try { l = await interioresDe(v); } catch (e) { return; }
   if (FICHA.n !== n || !l.length) return;
   FICHA.int = l;

@@ -234,6 +234,9 @@ const conInterior = async () => {
   const x = await paseo(f);
   const g = { maps: { StreetViewPanorama: class {}, StreetViewService: class { async getPanorama({ pano }) { return { data: { links: /^SALA/.test(pano) ? [{ pano: 'OTRA', heading: 120 }] : [] } }; } } } };
   x.app.sandbox.google = g; x.app.sandbox.window.google = g;
+  // El edificio del monumento: de 37.0095 a 37.0104
+  const caja = (la0, la1) => ({ geometry: { type: 'Polygon', coordinates: [[[-3.001, la0], [-2.999, la0], [-2.999, la1], [-3.001, la1], [-3.001, la0]]] } });
+  x.app.mapStub.querySourceFeatures = () => [caja(37.0095, 37.0104)]; x.a.EDIF.t = 0;
   return x;
 };
 await test('TU18', 'Turismo: distingue los interiores y pone primero el que se puede recorrer, una entrada por autor', async () => {
@@ -254,6 +257,33 @@ await test('TU19', 'Turismo: el interior se ve dentro de la ficha, y el botón s
   app.el('visitaMas').click();
   eq(app.el('visitaInterior').hidden, true, 'al abrir la información se cierra el interior');
   eq(app.el('visitaIntMarco').src, 'about:blank', 'y se descarga');
-  a.abrirVisita(a.S.visitas[0], 0); await pausa();
+  a.abrirVisita({ ...a.S.visitas[2], lat: 37.0112 }, 2); await pausa();
   eq(app.el('visitaVerInt').hidden, true, 'un monumento sin interiores no lleva botón');
+});
+
+await test('TU20', 'Turismo: en un puente usa la imagen de Google aunque no la dé como exterior y haya fotos ajenas más cerca', async () => {
+  // Lo que pasaba en el Ponte Vecchio: pidiendo «outdoor» no hay nada, y sin filtro lo más cercano es de un particular
+  let dentro = false;
+  const f = u => { u = String(u); if (!/streetview/.test(u)) return red(u);
+    if (/source=outdoor/.test(u)) return resp({ status: 'ZERO_RESULTS' });
+    const [lat, lon] = /location=([-\d.]+),([-\d.]+)/.exec(u).slice(1).map(Number);
+    return Math.abs(lat - 37.01) < 0.00003 && Math.abs(lon + 3) < 0.00003 ? resp({ status: 'OK', pano_id: 'TURISTA', copyright: '© Ana', location: { lat, lng: lon } })
+      : resp({ status: 'OK', pano_id: 'PUENTE', copyright: '© Google', location: { lat, lng: lon } }); };
+  const { app, a } = await paseo(f);
+  a.prefs.ovGsv = true; a.FGSV.modo = 'embed';
+  await a.mostrarFotosTrack(50, { reproduccion: true });
+  eq(a.FOTOS.lista[0] && a.FOTOS.lista[0].pano, 'PUENTE', 'en la reproducción');
+  // La misma imagen, si cae dentro de un edificio, es un interior y no sirve para la calle
+  a.SV_OFICIAL.clear(); a.EDIF.t = 0;
+  app.mapStub.querySourceFeatures = () => [{ geometry: { type: 'Polygon', coordinates: [[[-3.01, 37], [-2.99, 37], [-2.99, 37.02], [-3.01, 37.02], [-3.01, 37]]] } }];
+  eq((await a.panoramaDeCalle(50)).estado, 'no', 'interior de Google descartado');
+  // Tocando el punto se ofrecen las de particulares en vez de decir que no hay nada
+  await a.mostrarFotosTrack(50);
+  assert(a.FOTOS.lista.some(x => x.pano === 'TURISTA' && x.ajena), 'las de particulares');
+});
+await test('TU21', 'Turismo: enEdificio distingue dentro, patio, fuera y zona sin cargar', () => {
+  const { app, a } = abrir(), c = (x0, x1) => [[x0, x0], [x1, x0], [x1, x1], [x0, x1], [x0, x0]];
+  app.mapStub.querySourceFeatures = () => [{ geometry: { type: 'Polygon', coordinates: [c(0, 0.001), c(0.0004, 0.0006)] } }];
+  a.EDIF.t = 0;
+  eq([a.enEdificio(0.0002, 0.0002), a.enEdificio(0.0005, 0.0005), a.enEdificio(0.0012, 0.0002), a.enEdificio(1, 1)].join(), 'true,false,false,', 'casos');
 });
