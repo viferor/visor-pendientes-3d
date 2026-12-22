@@ -43,6 +43,8 @@ un punto y guardar el mapa de una ruta para usarla sin cobertura.
   de Wikipedia, Street View mirando hacia él y «Seguir». La ficha también se abre tocando su número en el mapa.
 - Con «Ir por calles con Street View» se llega a cada monumento por la calle con imagen de Google más cercana (hasta
   90 m), no por su punto central, y los metros sin imagen cuentan doble al elegir entre calles alternativas.
+- En los monumentos, con Street View activado, detrás de la imagen de Google se ven con ‹ › las fotos esféricas de
+  particulares a menos de 80 m, interiores incluidos, con el nombre de su autor.
 - Se pueden quitar y añadir monumentos y recalcular. El GPX lleva los monumentos como waypoints.
 
 ### Capas cartográficas

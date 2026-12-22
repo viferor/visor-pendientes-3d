@@ -206,3 +206,20 @@ await test('TU16', 'Turismo: el trazado pasa por la calle con Street View si el 
   assert(con.coords.every(c => Math.abs(c[0]) < 0.0001), 'con ella, por la calle con imágenes: ' + JSON.stringify(con.coords));
   eq(con.sinSv, 0, 'todo con imagen');
 });
+
+await test('TU17', 'Turismo: en un monumento sale primero la imagen de Google y después las de particulares; en la ruta, solo Google', async () => {
+  const f = u => { u = String(u); if (!/streetview/.test(u)) return red(u);
+    const [lat, lon] = /location=([-\d.]+),([-\d.]+)/.exec(u).slice(1).map(Number);
+    if (Math.abs(lon + 3) < 0.00002) return resp({ status: 'OK', pano_id: 'CALLE', copyright: '© Google', location: { lat, lng: -3 } });
+    return resp({ status: 'OK', pano_id: lat > 37.01 ? 'NAVE' : 'PATIO', copyright: '© Ana', location: { lat, lng: lon } }); };
+  const { app, a } = await paseo(f);
+  a.prefs.ovGsv = true; a.FGSV.modo = 'embed';
+  const v = { ...a.S.visitas[1], lon: -3.0003 };
+  await a.mostrarFotosMonumento(v, 50);
+  eq(a.FOTOS.lista[0].pano, 'CALLE', 'primero Google');
+  eq(a.FOTOS.lista.slice(1).map(x => x.pano).sort().join(), 'NAVE,PATIO', 'después las de particulares, sin repetir');
+  app.el('fotoNext').click();
+  assert(/^Foto de Ana · /.test(app.el('fotoMeta').textContent), app.el('fotoMeta').textContent);
+  await a.mostrarFotosTrack(50);
+  eq(a.FOTOS.lista.map(x => x.pano).join(), 'CALLE', 'en la ruta no hay fotos ajenas');
+});

@@ -160,6 +160,8 @@ body.ver-nombres .visita span{display:block}
 /* Ficha del monumento: plegada (foto pequeña y botones) para dejar ver el mapa; desplegada, con el texto */
 #visitaCard{position:absolute;left:12px;right:12px;margin:0 auto;max-width:460px;bottom:calc(var(--profile-h) + var(--safe-area-inset-bottom, env(safe-area-inset-bottom,0px)) + 30px);
   z-index:9;display:flex;flex-direction:column;gap:10px;padding:12px;background:var(--panel-solid);border:1px solid var(--line);border-radius:12px;max-height:min(62vh, calc(100% - var(--profile-h) - 110px))}
+/* La ficha de fotos sube para que se vean las dos, si no se ha movido a otro sitio */
+body.con-visita:not(.foto-grande) #fotoCard{bottom:calc(var(--profile-h) + var(--safe-area-inset-bottom, env(safe-area-inset-bottom,0px)) + 200px)}
 body.foto-grande #visitaCard{bottom:calc(var(--profile-h) + var(--safe-area-inset-bottom, env(safe-area-inset-bottom,0px)) + 76px)}
 #visitaCab{display:flex;gap:12px;align-items:flex-start}
 #visitaMini{flex:none;width:76px;height:76px;border-radius:7px;object-fit:cover;background:rgba(255,255,255,.06)}
@@ -1616,6 +1618,7 @@ async function fotosMapillary(ll, radio) {
 async function fotosCerca(ll, radio = 50, alLlegarGoogle = null) {
   const tareas = [];
   if (prefs.ovGsv) tareas.push(fotosGoogle(ll, radio));
+  if (prefs.ovGsv && FOTOS.mira) tareas.push(fotosAjenas(FOTOS.mira));
   if (prefs.ovPano) tareas.push(fotosPanoramax(ll, radio));
   if (prefs.ovMly && prefs.mlyToken) tareas.push(fotosMapillary(ll, radio));
   if (alLlegarGoogle && prefs.ovGsv && tareas.length > 1) tareas[0].then(l => {
@@ -1625,13 +1628,13 @@ async function fotosCerca(ll, radio = 50, alLlegarGoogle = null) {
   const res = await Promise.allSettled(tareas);
   const fallos = res.filter(x => x.status === 'rejected').map(x => String(x.reason && x.reason.message || x.reason));
   const lista = res.filter(x => x.status === 'fulfilled').flatMap(x => x.value);
-  if (FOTOS.track) radio = Math.max(radio, 90);      // el límite ya lo ha puesto la búsqueda en la calle
+  if (FOTOS.track) radio = Math.max(radio, FOTOS.mira ? 200 : 90);      // el límite ya lo ha puesto la búsqueda en la calle
   for (const f of lista) f.dist = haversine({ lat: ll.lat, lon: ll.lng }, f);
   // Street View de Google va siempre primero (es una panorámica que se puede girar); el resto, por distancia
-  return { lista: lista.filter(f => f.dist <= radio).sort((a, b) => (a.gsv ? 0 : 1) - (b.gsv ? 0 : 1) || a.dist - b.dist), fallos };
+  return { lista: lista.filter(f => f.dist <= radio).sort((a, b) => rangoFoto(a) - rangoFoto(b) || (a.ajena ? a.alMonumento - b.alMonumento : a.dist - b.dist)), fallos };
 }
 // Botones para elegir la fuente (Google, Panoramax, Mapillary) cuando en el punto hay de varias
-const NOMBRE_CORTO = { 'Google Street View': 'Google', Panoramax: 'Panoramax', Mapillary: 'Mapillary' };
+const NOMBRE_CORTO = { 'Google Street View': 'Google', 'Street View de particulares': 'Particulares', Panoramax: 'Panoramax', Mapillary: 'Mapillary' };
 function pintarFuentes() {
   const box = $('fotoFuentes'), fuentes = [];
   for (const f of FOTOS.lista) if (!fuentes.includes(f.fuente)) fuentes.push(f.fuente);
@@ -1677,7 +1680,7 @@ function pintarFoto() {
   pintarFlecha();
   $('fotoAbrir').href = f.ver;
   const fecha = f.fecha ? new Date(f.fecha).toLocaleDateString('es-ES', { year: 'numeric', month: 'short' }) : '';
-  $('fotoMeta').textContent = `${f.fuente} · a ${Math.round(f.dist)} m${fecha ? ' · ' + fecha : ''}` +
+  $('fotoMeta').textContent = `${f.ajena ? 'Foto de ' + (f.autor || 'un particular') : f.fuente} · a ${Math.round(f.dist)} m${fecha ? ' · ' + fecha : ''}` +
     (varias ? ` · ${FOTOS.idx + 1}/${FOTOS.lista.length}` : '');
 }
 // Street View en la ficha. Cada imagen es una página nueva de Google que tarda 1,5-2 s (blanco, negro, borroso y
@@ -1773,7 +1776,7 @@ const FLECHA = { m: null, pos: null, rumbo: null };
 function pintarFlecha() {
   const f = FOTOS.lista[FOTOS.idx], t = FOTOS.track;
   const h = $('fotoCard').hidden || !f ? null : f.gsv ? (FGSV.hay ? FGSV.vista : null) : Number.isFinite(f.rumbo) ? f.rumbo : null;
-  const q = PLAY.on ? PLAY.pos : t && S.pts ? S.pts[S.sel != null ? S.sel : t.i] : FOTOS.ll;
+  const q = PLAY.on ? PLAY.pos : f && f.ajena ? f : t && S.pts ? S.pts[S.sel != null && !FOTOS.mira ? S.sel : t.i] : FOTOS.ll;
   if (h == null || !q) { if (FLECHA.m && FLECHA.rumbo != null) FLECHA.m.remove(); FLECHA.rumbo = null; return; }
   const nueva = FLECHA.rumbo == null;
   FLECHA.rumbo = norm360(h); FLECHA.pos = [q.lon != null ? q.lon : q.lng, q.lat];
@@ -1819,7 +1822,7 @@ async function mostrarFotos(ll, rumbo, { reproduccion = false, track = null, mir
   // Prioriza las fotos que miran hacia donde va la ruta
   if (Number.isFinite(rumbo)) {
     const peso = f => f.dist + (Number.isFinite(f.rumbo) ? Math.abs(((f.rumbo - rumbo + 540) % 360) - 180) / 6 : 15);
-    lista.sort((a, b) => (a.gsv ? 0 : 1) - (b.gsv ? 0 : 1) || peso(a) - peso(b));
+    lista.sort((a, b) => rangoFoto(a) - rangoFoto(b) || (a.ajena ? a.alMonumento - b.alMonumento : peso(a) - peso(b)));
   }
   FOTOS.lista = lista; FOTOS.idx = 0;
   FOTOS.error = !lista.length && fallos.length ? 'No se pudo consultar: ' + fallos.join(' · ') : '';
@@ -2037,16 +2040,17 @@ function urlEmbedStreetView(f, rumbo) {
 }
 // Metadatos de Street View en un punto: { estado: 'si' | 'no', pano, lat, lon, fecha }. Lanza un error con
 // el motivo si Google rechaza la clave o se ha llegado al límite.
-async function metadatosStreetView(lat, lon, radio = 40) {
+async function metadatosStreetView(lat, lon, radio = 40, interiores = false) {
   const ctl = typeof AbortController === 'function' ? new AbortController() : null;
   const to = ctl ? setTimeout(() => ctl.abort(), 6000) : 0;
   try {
     const r = await fetch(`https://maps.googleapis.com/maps/api/streetview/metadata?location=${lat.toFixed(6)},${lon.toFixed(6)}` +
-      `&radius=${radio}&source=outdoor&key=${encodeURIComponent(claveGoogle())}`, ctl ? { signal: ctl.signal } : undefined);
+      `&radius=${radio}${interiores ? '' : '&source=outdoor'}&key=${encodeURIComponent(claveGoogle())}`, ctl ? { signal: ctl.signal } : undefined);
     const j = await r.json();
     if (j.status === 'OK') {
       const c = j.location || {};
       return { estado: 'si', pano: j.pano_id || '', lat: Number.isFinite(+c.lat) ? +c.lat : lat, lon: Number.isFinite(+c.lng) ? +c.lng : lon, fecha: j.date || null,
+        autor: String(j.copyright || '').replace(/^©\s*/, ''),
         oficial: !j.copyright || /google/i.test(j.copyright) };
     }
     if (j.status === 'ZERO_RESULTS' || j.status === 'NOT_FOUND') return { estado: 'no' };
@@ -2083,6 +2087,31 @@ function oficialCerca(lat, lon, max = 45) {
   p.catch(() => SV_OFICIAL.delete(clave));
   if (SV_OFICIAL.size > 4000) SV_OFICIAL.delete(SV_OFICIAL.keys().next().value);
   return p;
+}
+// Fotos esféricas de particulares alrededor de un monumento (también interiores): como Google solo contesta con la
+// más próxima a cada punto, se pregunta en el centro y en dos anillos. Se ven con ‹ › detrás de la de Google.
+async function fotosAjenas(v) {
+  const kx = 111320 * Math.cos(v.lat * Math.PI / 180), puntos = [[v.lat, v.lon, 50]];
+  for (const [r, n, radio] of [[25, 6, 18], [55, 10, 22]]) for (let k = 0; k < n; k++) {
+    const a = k * 2 * Math.PI / n;
+    puntos.push([v.lat + r * Math.cos(a) / 110540, v.lon + r * Math.sin(a) / kx, radio]);
+  }
+  const res = await Promise.allSettled(puntos.map(q => metadatosStreetView(q[0], q[1], q[2], true))), out = new Map();
+  for (const x of res) {
+    const m = x.status === 'fulfilled' ? x.value : null;
+    if (!m || m.estado !== 'si' || m.oficial || !m.pano || out.has(m.pano)) continue;
+    const alMonumento = haversine(m, v);
+    if (alMonumento <= 80) out.set(m.pano, { fuente: 'Street View de particulares', gsv: true, ajena: true, id: m.pano, pano: m.pano, lat: m.lat, lon: m.lon,
+      fecha: m.fecha, autor: m.autor, alMonumento, ver: `https://www.google.com/maps/@?api=1&map_action=pano&pano=${encodeURIComponent(m.pano)}` });
+  }
+  return [...out.values()].sort((a, b) => a.alMonumento - b.alMonumento).slice(0, 12);
+}
+// Orden de las fuentes: la calle de Google, las de particulares y el resto
+const rangoFoto = f => f.ajena ? 1 : f.gsv ? 0 : 2;
+// Imágenes de un monumento, desde el punto de la ruta en el que se para
+function mostrarFotosMonumento(v, i) {
+  const p = S.pts[i];
+  return mostrarFotos({ lng: p.lon, lat: p.lat }, bearingBetween(p, v), { track: { i, dir: 1 }, mira: v });
 }
 // Imagen de la calle para el punto i del track (en la parada de un monumento se busca algo más lejos)
 async function panoramaDeCalle(i, max = 45) {
@@ -3789,12 +3818,14 @@ function abrirVisita(v, i, parada = false) {
   $('visitaSeguir').hidden = !parada;
   desplegarVisita(false);
   $('visitaCard').hidden = false;
+  document.body.classList.add('con-visita');
+  if (!parada && q && fotosActivas() && !SVF.on) mostrarFotosMonumento(v, k);
   cargarInfoVisita();
   // La ficha del siguiente se deja preparada, para que su foto salga al momento
   const sig = S.visitas[i + (PLAY.speed < 0 ? -1 : 1)];
   if (parada && sig && /^Q\d+$/.test(sig.id || '')) infoMonumento(sig.id).then(x => { if (x.foto) new Image().src = x.foto; }).catch(() => {});
 }
-function cerrarVisita() { FICHA.v = null; FICHA.n++; $('visitaCard').hidden = true; }
+function cerrarVisita() { document.body.classList.remove('con-visita'); FICHA.v = null; FICHA.n++; $('visitaCard').hidden = true; }
 $('visitaCerrar').addEventListener('click', cerrarVisita);
 $('visitaMas').addEventListener('click', () => desplegarVisita($('visitaInfo').hidden));
 $('visitaSeguir').addEventListener('click', () => startPlay());
@@ -3842,7 +3873,7 @@ function pararEnMonumento(p) {
   abrirVisita(v, p.k, true);
   $('visitaSeguir').textContent = acaba ? 'Repetir ↺' : 'Seguir ▶';
   if (SVF.on) { svfIr(p.i); return; }
-  if (fotosActivas()) mostrarFotos({ lng: S.pts[p.i].lon, lat: S.pts[p.i].lat }, bearingBetween(S.pts[p.i], v), { track: { i: p.i, dir: 1 }, mira: v });   // mirando al monumento
+  if (fotosActivas()) mostrarFotosMonumento(v, p.i);
   // La cámara se acerca al monumento, dejándolo por encima de la ficha; al seguir se recupera el zoom
   const z = map.getZoom(), cerca = Math.max(z, 17);
   TUR.zoom = cerca > z ? { antes: z, cerca } : null;
