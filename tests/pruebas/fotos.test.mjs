@@ -409,3 +409,35 @@ await test('FV31', 'Ficha de Street View: en la reproducción se pide por delant
   a.pausePlay(); v[0].onload && v[0].onload(); await espera(15);
   assert(!v[0].classList.contains('frente') && !v[1].classList.contains('frente'), 'descartada');
 });
+
+await test('FV32', 'Street View en la ruta: descarta las fotos de particulares (interiores) y usa la de la calle más próxima', async () => {
+  const lat0 = 37.001;
+  const { a } = appConTrack(u => {
+    const lat = Number(/location=([-\d.]+)/.exec(String(u))[1]), bar = Math.abs(lat - lat0) < 0.0001;
+    return resp({ status: 'OK', pano_id: bar ? 'BAR' : 'CALLE', copyright: bar ? '© Bar Pepe' : '© Google', location: { lat, lng: -3 } });
+  });
+  a.S.pts = Array.from({ length: 21 }, (_, i) => ({ lat: 37 + i * 0.0001, lon: -3, e: 1, d: i * 11.12 }));
+  Object.assign(a.prefs, { ovGsv: true });
+  await a.mostrarFotosTrack(10);
+  eq(a.FOTOS.lista[0].pano, 'CALLE', 'en la ruta');
+  const soloBar = appConTrack(() => resp({ status: 'OK', pano_id: 'BAR', copyright: '© Bar Pepe', location: { lat: lat0, lng: -3 } })).a;
+  soloBar.S.pts = a.S.pts; soloBar.prefs.ovGsv = true;
+  await soloBar.mostrarFotosTrack(10);
+  eq(soloBar.FOTOS.lista.length, 0, 'si solo hay interiores, ninguna');
+  await soloBar.mostrarFotos({ lat: lat0, lng: -3 }, 0);
+  eq(soloBar.FOTOS.lista.length, 1, 'tocando un punto suelto del mapa sí se enseña');
+});
+await test('FV33', 'Street View en la ruta: mira por la calle que sigue la ruta, también tras una esquina y marcha atrás', async () => {
+  const { a } = appConTrack(metaOK);
+  // 100 m al norte, esquina, 100 m al este (un punto cada 20 m)
+  const kx = 111195 * Math.cos(37 * Math.PI / 180), P = [];
+  for (let i = 0; i <= 5; i++) P.push([0, i * 20]);
+  for (let i = 1; i <= 5; i++) P.push([i * 20, 100]);
+  a.S.pts = P.map(([x, y], i) => ({ lat: 37 + y / 111195, lon: -3 + x / kx, e: 1, d: i * 20 }));
+  const cerca = (r, b, m) => near(Math.abs(((r - b + 540) % 360) - 180), 0, 3, m);
+  cerca(a.rumboCalle(2, 1), 0, 'norte antes de la esquina');
+  cerca(a.rumboCalle(6, 1), 90, 'este después');
+  cerca(a.rumboCalle(8, -1), 270, 'marcha atrás: oeste');
+  cerca(a.rumboCalle(10, 1), 90, 'en el final');
+  cerca(a.rumboCalle(4, 1, { lat: a.S.pts[6].lat, lon: a.S.pts[6].lon }), 90, 'la foto está pasada la esquina: manda su sitio');
+});

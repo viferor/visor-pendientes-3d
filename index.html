@@ -1654,14 +1654,16 @@ function pintarFoto() {
   if (!f) {
     $('fotoImg').hidden = true; $('fotoVacia').hidden = false;
     $('fotoAbrir').hidden = true;
-    $('fotoMeta').textContent = FOTOS.error || (prefs.ovGsv ? 'Google no tiene Street View a menos de 50 m de este punto.' : 'Puedes verlo igualmente en Street View, si Google tiene imágenes aquí.');
+    $('fotoMeta').textContent = FOTOS.error || (prefs.ovGsv ? FOTOS.track ? 'Google no tiene imágenes de la calle en este punto.' : 'Google no tiene Street View a menos de 50 m de este punto.' : 'Puedes verlo igualmente en Street View, si Google tiene imágenes aquí.');
     return;
   }
   $('fotoVacia').hidden = true; $('fotoAbrir').hidden = false;
   if (f.gsv) {
     // Panorámica de Google incrustada (Maps Embed API, sin coste), mirando hacia donde va la ruta
     $('fotoImg').hidden = true;
-    fgsvMostrar(f, FOTOS.rumbo, FOTOS.enMarcha);
+    // El rumbo se toma desde donde está hecha la foto, que no es exactamente el punto pedido
+    const t = FOTOS.track, rumbo = FOTOS.mira ? bearingBetween(f, FOTOS.mira) : t && S.pts && S.pts[t.i] ? rumboCalle(t.i, t.dir, f) : FOTOS.rumbo;
+    fgsvMostrar(f, rumbo, FOTOS.enMarcha);
   } else {
     $('fotoImg').hidden = false;
     $('fotoImg').src = f.img;
@@ -1716,7 +1718,8 @@ function idxAdelantado(i) {
 }
 // Busca y enseña las fotos alrededor de un punto. En la reproducción se pide como mucho cada 3 s y
 // solo si el punto se ha movido más de 60 m, para no saturar los servicios.
-async function mostrarFotos(ll, rumbo, { reproduccion = false } = {}) {
+// track: { i, dir } si es un punto de la ruta; mira: lugar hacia el que orientar la imagen (un monumento)
+async function mostrarFotos(ll, rumbo, { reproduccion = false, track = null, mira = null } = {}) {
   if (!fotosActivas()) return;
   if (reproduccion) {
     const ahora = Date.now();
@@ -1727,7 +1730,7 @@ async function mostrarFotos(ll, rumbo, { reproduccion = false } = {}) {
   }
   FOTOS.ultimo = ll;
   const n = ++FOTOS.pedido;
-  FOTOS.ll = ll; FOTOS.rumbo = rumbo; FOTOS.enMarcha = reproduccion; FOTOS.t0 = Date.now();
+  FOTOS.ll = ll; FOTOS.rumbo = rumbo; FOTOS.enMarcha = reproduccion; FOTOS.track = track; FOTOS.mira = mira; FOTOS.t0 = Date.now();
   if ($('fotoCard').hidden) fgsvVaciar();       // al volver a abrir no se enseña la imagen de otro sitio
   if (!reproduccion) { FOTOS.lista = []; FOTOS.idx = 0; FOTOS.error = ''; $('fotoMeta').textContent = 'Buscando fotos…'; $('fotoCard').hidden = false; }
   // La de Google se enseña en cuanto llega, sin esperar a que contesten Panoramax y Mapillary
@@ -1736,6 +1739,8 @@ async function mostrarFotos(ll, rumbo, { reproduccion = false } = {}) {
     FOTOS.lista = g; FOTOS.idx = 0; FOTOS.error = ''; pintarFoto();
   });
   if (n !== FOTOS.pedido) return;               // llegó otra petición más nueva
+  // Un tramo sin imagen de la calle no vacía la ficha en plena reproducción: se queda la anterior y se avisa
+  if (reproduccion && !lista.length && !fallos.length && FOTOS.lista.length) { $('fotoMeta').textContent = 'Sin imagen de la calle en este tramo'; return; }
   // Prioriza las fotos que miran hacia donde va la ruta
   if (Number.isFinite(rumbo)) {
     const peso = f => f.dist + (Number.isFinite(f.rumbo) ? Math.abs(((f.rumbo - rumbo + 540) % 360) - 180) / 6 : 15);
@@ -1749,8 +1754,9 @@ function mostrarFotosTrack(i, opciones) {
   if (!S.pts || i == null || !S.pts[i]) return;
   if (opciones && opciones.reproduccion && prefs.ovGsv) i = idxAdelantado(i);
   const p = S.pts[i];
-  let rumbo = NaN; try { rumbo = headingAt(i); } catch (e) {}
-  return mostrarFotos({ lng: p.lon, lat: p.lat }, rumbo, opciones);
+  const dir = PLAY.speed < 0 ? -1 : 1;
+  let rumbo = NaN; try { rumbo = rumboCalle(i, dir); } catch (e) {}
+  return mostrarFotos({ lng: p.lon, lat: p.lat }, rumbo, { ...opciones, track: { i, dir } });
 }
 $('fotoPrev').addEventListener('click', () => { if (FOTOS.lista.length) { FOTOS.idx = (FOTOS.idx - 1 + FOTOS.lista.length) % FOTOS.lista.length; pintarFoto(); } });
 $('fotoNext').addEventListener('click', () => { if (FOTOS.lista.length) { FOTOS.idx = (FOTOS.idx + 1) % FOTOS.lista.length; pintarFoto(); } });
@@ -1965,7 +1971,8 @@ async function metadatosStreetView(lat, lon, radio = 40) {
     const j = await r.json();
     if (j.status === 'OK') {
       const c = j.location || {};
-      return { estado: 'si', pano: j.pano_id || '', lat: Number.isFinite(+c.lat) ? +c.lat : lat, lon: Number.isFinite(+c.lng) ? +c.lng : lon, fecha: j.date || null };
+      return { estado: 'si', pano: j.pano_id || '', lat: Number.isFinite(+c.lat) ? +c.lat : lat, lon: Number.isFinite(+c.lng) ? +c.lng : lon, fecha: j.date || null,
+        oficial: !j.copyright || /google/i.test(j.copyright) };
     }
     if (j.status === 'ZERO_RESULTS' || j.status === 'NOT_FOUND') return { estado: 'no' };
     if (j.status === 'OVER_QUERY_LIMIT' || j.status === 'OVER_DAILY_LIMIT') throw new Error('Street View ha llegado a su límite de hoy');
@@ -1973,8 +1980,53 @@ async function metadatosStreetView(lat, lon, radio = 40) {
     throw new Error('Street View: ' + (j.status || r.status));
   } finally { if (to) clearTimeout(to); }
 }
+// Panorámica de la calle para el punto i del track. Google mezcla las del coche con fotos esféricas que suben
+// particulares y negocios (portales, bares, patios), a menudo mal orientadas; las suyas llevan «© Google». Si la
+// más cercana es de otro autor, se prueba un poco antes y un poco después en la ruta. Las consultas no se cobran.
+const SV_RADIO_RUTA = 30;     // más lejos ya suele ser otra calle
+async function panoramaDeCalle(i) {
+  const p = S.pts[i], tot = S.pts[S.pts.length - 1].d;
+  let m = await metadatosStreetView(p.lat, p.lon, SV_RADIO_RUTA);
+  if (m.estado !== 'si' || m.oficial) return m;
+  for (const s of [15, -15, 30, -30]) {
+    if (p.d + s < 0 || p.d + s > tot) continue;
+    const q = puntoEn(p.d + s);
+    m = await metadatosStreetView(q.lat, q.lon, 20);
+    if (m.estado === 'si' && m.oficial) return m;
+  }
+  return { estado: 'no' };
+}
+// Posición exacta a d metros del inicio (los puntos del track pueden estar a 20 m unos de otros)
+function puntoEn(d) {
+  const pts = S.pts, x = Math.max(0, Math.min(pts[pts.length - 1].d, d));
+  let a = 0, b = pts.length - 1;
+  while (b - a > 1) { const m = (a + b) >> 1; pts[m].d <= x ? a = m : b = m; }
+  const A = pts[a], B = pts[b], f = B.d > A.d ? Math.max(0, Math.min(1, (x - A.d) / (B.d - A.d))) : 0;
+  return { lat: A.lat + (B.lat - A.lat) * f, lon: A.lon + (B.lon - A.lon) * f };
+}
+// Hacia dónde va la ruta en esa calle: del punto en el que está la foto a 25 m más adelante. headingAt() promedia
+// casi 300 m para que la cámara gire suave, y en una ciudad eso son varias esquinas.
+function rumboCalle(i, dir = 1, foto = null) {
+  const tot = S.pts[S.pts.length - 1].d;
+  let d = S.pts[i].d;
+  if (foto) {
+    let mejor = Infinity; const d0 = d;
+    for (let s = -40; s <= 40; s += 4) {
+      const x = d0 + s; if (x < 0 || x > tot) continue;
+      const m = haversine(puntoEn(x), foto) + Math.abs(s) * 0.05;     // a igualdad, el más próximo al punto pedido
+      if (m < mejor) { mejor = m; d = x; }
+    }
+  }
+  let a = d, b = d + 25 * dir;
+  if (b > tot) { b = tot; a = Math.min(a, tot - 10); }
+  if (b < 0) { b = 0; a = Math.max(a, 10); }
+  const A = puntoEn(a), B = puntoEn(b);
+  if (haversine(A, B) < 1) { const h = headingAt(i); return dir < 0 ? h + 180 : h; }   // ida y vuelta en el mismo sitio
+  return bearingBetween(A, B);
+}
 async function fotosGoogle(ll, radio) {
-  const m = await metadatosStreetView(ll.lat, ll.lng, Math.min(50, radio));
+  const enRuta = FOTOS.track && S.pts && S.pts[FOTOS.track.i];
+  const m = enRuta ? await panoramaDeCalle(FOTOS.track.i) : await metadatosStreetView(ll.lat, ll.lng, Math.min(50, radio));
   if (m.estado !== 'si') return [];
   return [{ fuente: 'Google Street View', gsv: true, id: m.pano || `${m.lat},${m.lon}`, pano: m.pano, lat: m.lat, lon: m.lon,
     fecha: m.fecha, ver: enlaceStreetView(m.lat, m.lon, FOTOS.rumbo) }];
@@ -2040,7 +2092,7 @@ async function comprobarStreetViewRuta() {
       const it = cola.shift(), ck = it.lat.toFixed(4) + ',' + it.lon.toFixed(4);
       if (GSV.cache.has(ck)) it.ok = GSV.cache.get(ck);
       else {
-        try { it.ok = (await metadatosStreetView(it.lat, it.lon)).estado === 'si'; GSV.cache.set(ck, it.ok); }
+        try { const m = await metadatosStreetView(it.lat, it.lon); it.ok = m.estado === 'si' && m.oficial; GSV.cache.set(ck, it.ok); }
         catch (e) { if (/clave|límite/.test(e.message)) GSV.denegada = e.message; }
       }
       if (++hechas % 8 === 0 && gen === GSV.gen) pintarStreetViewRuta(false);
@@ -2170,9 +2222,9 @@ function svfBotonFrente() {
   $('svfFrente').hidden = !(Math.abs(v.off) >= 3 || Math.abs(v.pit) >= 3 || Math.abs(v.zoom - 1) >= 0.2);
 }
 function svfBadge(t) { const b = $('svfBadge'); b.textContent = t || ''; b.hidden = !t; }
-function svfRumbo(i, dir) {
-  let r = 0; try { r = headingAt(i); } catch (e) {}
-  return norm360(dir < 0 ? r + 180 : r);
+function svfRumbo(i, dir, m) {
+  let r = 0; try { r = rumboCalle(i, dir, m); } catch (e) {}
+  return norm360(r);
 }
 // Embed: zoom de la vista → campo de visión (zoom 1 ≈ 90°)
 const svfFov = z => Math.round(Math.max(10, Math.min(100, 180 / Math.pow(2, z))));
@@ -2242,6 +2294,7 @@ function svfMostrarEn(k, m, rumbo) {
       const l = G.addListener('status_changed', () => {
         google.maps.event.removeListener(l);
         const ok = G.getStatus() === 'OK';
+        if (ok) G.setPov({ heading: h, pitch: v.pit });   // al cambiar de panorámica Google puede reponer su propio rumbo
         setTimeout(() => fin(ok), ok ? SVF_NITIDA_MS : 0);
       });
       setTimeout(() => fin(true), 6000);
@@ -2269,7 +2322,7 @@ async function svfCargar(d, dir, forzar, mDada) {
   const n = ++SVF.carga, t0 = Date.now();
   try {
     let m = mDada || null;
-    try { if (!m) m = await metadatosStreetView(p.lat, p.lon, 40); }
+    try { if (!m) m = await panoramaDeCalle(i); }
     catch (e) { if (n === SVF.carga) svfBadge(e.message); return; }
     if (n !== SVF.carga || !SVF.on) return;
     SVF.ultimoD = d;
@@ -2278,7 +2331,7 @@ async function svfCargar(d, dir, forzar, mDada) {
     svfBadge('');
     SVF.pano = m.pano;
     const atras = SVF.frente ? 0 : 1;
-    const ok = await svfMostrarEn(atras, m, svfRumbo(i, dir));
+    const ok = await svfMostrarEn(atras, m, svfRumbo(i, dir, m));
     if (n !== SVF.carga || !SVF.on) return;
     if (!ok && SVF.modo === 'js' && !SVF.vistoOk) { svfAModoEmbed('el visor de Google no muestra la imagen'); return; }
     if (ok) SVF.vistoOk = true;
@@ -2328,7 +2381,7 @@ async function svfManual(sentido) {
       let m;
       try { m = await metadatosStreetView(p.lat, p.lon, 20); } catch (e) { svfBadge(e.message); return; }
       if (!SVF.on) return;
-      if (m.estado === 'si' && m.pano && m.pano !== SVF.pano) {
+      if (m.estado === 'si' && m.oficial && m.pano && m.pano !== SVF.pano) {
         const i = idxAt(d);
         S.sel = i; PLAY.x = axisOf(S.pts[i]);
         $('playProgress').value = PLAY.x / playAxis() * 1000;
@@ -3637,7 +3690,7 @@ function pararEnMonumento(p) {
   abrirVisita(v, p.k, true);
   $('visitaSeguir').textContent = acaba ? 'Repetir ↺' : 'Seguir ▶';
   if (SVF.on) { svfIr(p.i); return; }
-  if (fotosActivas()) mostrarFotos({ lng: S.pts[p.i].lon, lat: S.pts[p.i].lat }, bearingBetween(S.pts[p.i], v));   // mirando al monumento
+  if (fotosActivas()) mostrarFotos({ lng: S.pts[p.i].lon, lat: S.pts[p.i].lat }, bearingBetween(S.pts[p.i], v), { track: { i: p.i, dir: 1 }, mira: v });   // mirando al monumento
   // La cámara se acerca al monumento, dejándolo por encima de la ficha; al seguir se recupera el zoom
   const z = map.getZoom(), cerca = Math.max(z, 17);
   TUR.zoom = cerca > z ? { antes: z, cerca } : null;
