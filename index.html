@@ -209,7 +209,11 @@ body.freehand #map .maplibregl-canvas-container, body.freehand #map canvas{touch
   backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:10px}
 #fotoCard .foto-img{position:relative;aspect-ratio:4/3;max-width:100%;border-radius:6px;overflow:hidden;background:#000;display:grid;place-items:center}
 #fotoCard img{width:100%;height:100%;object-fit:cover;display:block}
-#fotoCard iframe{width:100%;height:100%;border:0;display:block}
+/* Dos visores de Google superpuestos: el siguiente se carga por detrás y solo se enseña cuando ya tiene imagen */
+#fotoCard iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;opacity:0;pointer-events:none;transition:opacity .35s}
+#fotoCard iframe.frente{opacity:1;pointer-events:auto}
+#fotoCard .foto-img.cargando::after{content:'Cargando imagen…';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:1;padding:5px 11px;border-radius:14px;
+  background:rgba(13,18,16,.8);color:#eef3ee;font-size:13px;white-space:nowrap;pointer-events:none}
 #fotoCard.google{width:min(380px, calc(100% - 24px))}
 #gKey{width:100%;font-size:12.5px}
 /* Street View a pantalla completa: toda la zona del mapa, por encima del perfil */
@@ -647,7 +651,7 @@ body.layout .movable *{pointer-events:none}
 <div id="fotoCard" hidden aria-live="polite">
   <button type="button" id="fotoGrip" aria-label="Mover el visor" title="Arrastra para mover el visor · doble toque: volver a su sitio">✥</button>
   <button type="button" id="fotoTam" aria-label="Cambiar el tamaño del visor" title="Arrastra para cambiar el tamaño · doble toque: tamaño normal">⤢</button>
-  <div class="foto-img"><img id="fotoImg" alt="Foto del camino más cercana al punto marcado"><iframe id="fotoGsv" hidden title="Street View de Google en el punto marcado" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe><span id="fotoVacia" hidden>Sin fotos a menos de 50 m de este punto</span></div>
+  <div class="foto-img" id="fotoCaja"><img id="fotoImg" alt="Foto del camino más cercana al punto marcado"><iframe id="fotoGsv" hidden title="Street View de Google en el punto marcado" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe><iframe id="fotoGsv2" hidden title="Street View de Google en el punto marcado" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe><span id="fotoVacia" hidden>Sin fotos a menos de 50 m de este punto</span></div>
   <div id="fotoFuentes" hidden></div>
   <p class="foto-meta" id="fotoMeta"></p>
   <div class="row">
@@ -1604,11 +1608,15 @@ async function fotosMapillary(ll, radio) {
   } : null).filter(Boolean);
 }
 // Fotos a menos de `radio` metros, de la más cercana a la más lejana. Si una fuente falla, se usan las demás.
-async function fotosCerca(ll, radio = 50) {
+async function fotosCerca(ll, radio = 50, alLlegarGoogle = null) {
   const tareas = [];
   if (prefs.ovGsv) tareas.push(fotosGoogle(ll, radio));
   if (prefs.ovPano) tareas.push(fotosPanoramax(ll, radio));
   if (prefs.ovMly && prefs.mlyToken) tareas.push(fotosMapillary(ll, radio));
+  if (alLlegarGoogle && prefs.ovGsv && tareas.length > 1) tareas[0].then(l => {
+    for (const f of l) f.dist = haversine({ lat: ll.lat, lon: ll.lng }, f);
+    alLlegarGoogle(l.filter(f => f.dist <= radio));
+  }).catch(() => {});
   const res = await Promise.allSettled(tareas);
   const fallos = res.filter(x => x.status === 'rejected').map(x => String(x.reason && x.reason.message || x.reason));
   const lista = res.filter(x => x.status === 'fulfilled').flatMap(x => x.value);
@@ -1642,7 +1650,7 @@ function pintarFoto() {
   const varias = FOTOS.lista.length > 1;
   $('fotoPrev').hidden = $('fotoNext').hidden = !varias;
   card.classList.toggle('google', !!(f && f.gsv));
-  if (!f || !f.gsv) { $('fotoGsv').hidden = true; if ($('fotoGsv').src) $('fotoGsv').src = 'about:blank'; }
+  if (!f || !f.gsv) fgsvVaciar();
   if (!f) {
     $('fotoImg').hidden = true; $('fotoVacia').hidden = false;
     $('fotoAbrir').hidden = true;
@@ -1652,9 +1660,8 @@ function pintarFoto() {
   $('fotoVacia').hidden = true; $('fotoAbrir').hidden = false;
   if (f.gsv) {
     // Panorámica de Google incrustada (Maps Embed API, sin coste), mirando hacia donde va la ruta
-    $('fotoImg').hidden = true; $('fotoGsv').hidden = false;
-    const url = urlEmbedStreetView(f, FOTOS.rumbo);
-    if ($('fotoGsv').src !== url) $('fotoGsv').src = url;
+    $('fotoImg').hidden = true;
+    fgsvMostrar(f, FOTOS.rumbo, FOTOS.enMarcha);
   } else {
     $('fotoImg').hidden = false;
     $('fotoImg').src = f.img;
@@ -1664,26 +1671,75 @@ function pintarFoto() {
   $('fotoMeta').textContent = `${f.fuente} · a ${Math.round(f.dist)} m${fecha ? ' · ' + fecha : ''}` +
     (varias ? ` · ${FOTOS.idx + 1}/${FOTOS.lista.length}` : '');
 }
+// Street View en la ficha. Cada imagen es una página nueva de Google que tarda 1,5-2 s (blanco, negro, borroso y
+// nítido): se carga en el visor de detrás y se cambia cuando está lista, dejando mientras la anterior.
+// lat: lo que tarda en verse una imagen desde que se pide (s); en la reproducción se pide con esa antelación.
+const FGSV = { frente: 0, hay: false, busy: false, n: 0, url: '', pano: '', rumbo: 0, lat: 2.2, asentar: 1100, tope: 5000 };
+const fgsvVisor = k => $(k ? 'fotoGsv2' : 'fotoGsv');
+const fgsvAviso = on => $('fotoCaja').classList.toggle('cargando', on);
+function fgsvVaciar() {
+  FGSV.n++; FGSV.busy = false; FGSV.hay = false; FGSV.url = FGSV.pano = '';
+  fgsvAviso(false);
+  for (const k of [0, 1]) { const v = fgsvVisor(k); v.hidden = true; v.classList.remove('frente'); v.onload = null; if (v.src && v.src !== 'about:blank') v.src = 'about:blank'; }
+}
+// Deja de esperar la imagen que se estaba cargando y se queda con la que se ve
+function fgsvCancelar() {
+  if (!FGSV.busy) return;
+  FGSV.n++; FGSV.busy = false; FGSV.url = FGSV.pano = '';
+  fgsvAviso(false);
+}
+function fgsvMostrar(f, rumbo, enMarcha) {
+  const url = urlEmbedStreetView(f, rumbo);
+  if (url === FGSV.url) return;
+  // Reproduciendo, la misma panorámica mirando casi igual no merece otra carga
+  if (enMarcha && f.pano && f.pano === FGSV.pano && Math.abs(angleDiff(FGSV.rumbo, rumbo || 0)) < 20) return;
+  const n = ++FGSV.n, k = FGSV.hay ? 1 - FGSV.frente : FGSV.frente, v = fgsvVisor(k), t0 = FOTOS.t0 || Date.now();
+  Object.assign(FGSV, { url, pano: f.pano || '', rumbo: rumbo || 0, busy: true });
+  fgsvAviso(!enMarcha || !FGSV.hay);
+  const cambiar = () => {
+    if (n !== FGSV.n) return;
+    v.onload = null;
+    v.classList.add('frente'); fgsvVisor(1 - k).classList.remove('frente');
+    FGSV.frente = k; FGSV.hay = true; FGSV.busy = false;
+    fgsvAviso(false);
+    FGSV.lat = Math.max(1, Math.min(5, FGSV.lat * 0.6 + (Date.now() - t0) / 1000 * 0.4));
+  };
+  v.hidden = false;
+  v.onload = () => setTimeout(cambiar, FGSV.asentar);   // la página ha llegado; falta que pinte la imagen
+  v.src = url;
+  setTimeout(cambiar, FGSV.tope);
+}
+// Punto del track en el que se estará cuando la imagen haya cargado
+function idxAdelantado(i) {
+  const p = S.pts[i], v = (S.hasTime ? (p.v || 0) / 3.6 : NOMINAL_MS) * PLAY.speed;
+  return idxAt(Math.max(0, Math.min(S.pts[S.pts.length - 1].d, p.d + v * FGSV.lat)));
+}
 // Busca y enseña las fotos alrededor de un punto. En la reproducción se pide como mucho cada 3 s y
 // solo si el punto se ha movido más de 60 m, para no saturar los servicios.
 async function mostrarFotos(ll, rumbo, { reproduccion = false } = {}) {
   if (!fotosActivas()) return;
   if (reproduccion) {
     const ahora = Date.now();
-    if (ahora - FOTOS.ultimoT < 3000) return;
-    if (FOTOS.ultimo && haversine({ lat: FOTOS.ultimo.lat, lon: FOTOS.ultimo.lng }, { lat: ll.lat, lon: ll.lng }) < 60) return;
+    // Con Street View se encadena en cuanto termina la anterior; las otras fuentes van más espaciadas
+    if (prefs.ovGsv ? FGSV.busy || ahora - FOTOS.ultimoT < 1200 : ahora - FOTOS.ultimoT < 3000) return;
+    if (FOTOS.ultimo && haversine({ lat: FOTOS.ultimo.lat, lon: FOTOS.ultimo.lng }, { lat: ll.lat, lon: ll.lng }) < (prefs.ovGsv ? 30 : 60)) return;
     FOTOS.ultimoT = ahora;
   }
   FOTOS.ultimo = ll;
   const n = ++FOTOS.pedido;
-  FOTOS.ll = ll; FOTOS.rumbo = rumbo;
+  FOTOS.ll = ll; FOTOS.rumbo = rumbo; FOTOS.enMarcha = reproduccion; FOTOS.t0 = Date.now();
+  if ($('fotoCard').hidden) fgsvVaciar();       // al volver a abrir no se enseña la imagen de otro sitio
   if (!reproduccion) { FOTOS.lista = []; FOTOS.idx = 0; FOTOS.error = ''; $('fotoMeta').textContent = 'Buscando fotos…'; $('fotoCard').hidden = false; }
-  const { lista, fallos } = await fotosCerca(ll);
+  // La de Google se enseña en cuanto llega, sin esperar a que contesten Panoramax y Mapillary
+  const { lista, fallos } = await fotosCerca(ll, 50, g => {
+    if (n !== FOTOS.pedido || !g.length) return;
+    FOTOS.lista = g; FOTOS.idx = 0; FOTOS.error = ''; pintarFoto();
+  });
   if (n !== FOTOS.pedido) return;               // llegó otra petición más nueva
   // Prioriza las fotos que miran hacia donde va la ruta
   if (Number.isFinite(rumbo)) {
     const peso = f => f.dist + (Number.isFinite(f.rumbo) ? Math.abs(((f.rumbo - rumbo + 540) % 360) - 180) / 6 : 15);
-    lista.sort((a, b) => peso(a) - peso(b));
+    lista.sort((a, b) => (a.gsv ? 0 : 1) - (b.gsv ? 0 : 1) || peso(a) - peso(b));
   }
   FOTOS.lista = lista; FOTOS.idx = 0;
   FOTOS.error = !lista.length && fallos.length ? 'No se pudo consultar: ' + fallos.join(' · ') : '';
@@ -1691,6 +1747,7 @@ async function mostrarFotos(ll, rumbo, { reproduccion = false } = {}) {
 }
 function mostrarFotosTrack(i, opciones) {
   if (!S.pts || i == null || !S.pts[i]) return;
+  if (opciones && opciones.reproduccion && prefs.ovGsv) i = idxAdelantado(i);
   const p = S.pts[i];
   let rumbo = NaN; try { rumbo = headingAt(i); } catch (e) {}
   return mostrarFotos({ lng: p.lon, lat: p.lat }, rumbo, opciones);
@@ -2858,6 +2915,7 @@ function startPlay() {
 }
 function pausePlay(ended) {
   PLAY.on = false;
+  if (FOTOS.enMarcha) { FOTOS.pedido++; FOTOS.ultimo = null; fgsvCancelar(); }   // lo pedido por adelantado ya no toca
   pararPrecargaReproduccion();
   $('live').hidden = true;
   PLAY.dot.remove();
@@ -3527,6 +3585,9 @@ function abrirVisita(v, i, parada = false) {
   desplegarVisita(false);
   $('visitaCard').hidden = false;
   cargarInfoVisita();
+  // La ficha del siguiente se deja preparada, para que su foto salga al momento
+  const sig = S.visitas[i + (PLAY.speed < 0 ? -1 : 1)];
+  if (parada && sig && /^Q\d+$/.test(sig.id || '')) infoMonumento(sig.id).then(x => { if (x.foto) new Image().src = x.foto; }).catch(() => {});
 }
 function cerrarVisita() { FICHA.v = null; FICHA.n++; $('visitaCard').hidden = true; }
 $('visitaCerrar').addEventListener('click', cerrarVisita);
@@ -3576,6 +3637,7 @@ function pararEnMonumento(p) {
   abrirVisita(v, p.k, true);
   $('visitaSeguir').textContent = acaba ? 'Repetir ↺' : 'Seguir ▶';
   if (SVF.on) { svfIr(p.i); return; }
+  if (fotosActivas()) mostrarFotos({ lng: S.pts[p.i].lon, lat: S.pts[p.i].lat }, bearingBetween(S.pts[p.i], v));   // mirando al monumento
   // La cámara se acerca al monumento, dejándolo por encima de la ficha; al seguir se recupera el zoom
   const z = map.getZoom(), cerca = Math.max(z, 17);
   TUR.zoom = cerca > z ? { antes: z, cerca } : null;

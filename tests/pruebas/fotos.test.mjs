@@ -375,3 +375,37 @@ await test('FV18', 'Vista invertida: las asas mueven y redimensionan el recuadro
   a.fotoGrande(true);
   eq(mapa.style.width, '900px', 'y al invertir otra vez recuerda el recuadro');
 });
+
+/* Street View en la ficha con dos visores */
+const dosVisores = async () => {
+  const app = loadApp({ fetchImpl: u => /streetview\/metadata/.test(String(u)) ? resp({ status: 'OK', pano_id: 'p' + /location=([\d.-]+)/.exec(String(u))[1],
+    location: { lat: +/location=([\d.-]+)/.exec(String(u))[1], lng: +/location=[\d.-]+,([\d.-]+)/.exec(String(u))[1] } }) : resp({}) }), a = app.api();
+  a.FGSV.asentar = 5; a.FGSV.tope = 300;
+  Object.assign(a.prefs, { ovGsv: true });
+  return { app, a, v: [app.el('fotoGsv'), app.el('fotoGsv2')], espera: ms => new Promise(r => setTimeout(r, ms)) };
+};
+await test('FV30', 'Ficha de Street View: la imagen anterior sigue hasta que la nueva ha cargado', async () => {
+  const { a, v, espera } = await dosVisores();
+  await a.mostrarFotos({ lat: 37, lng: -3 }, 0);
+  assert(!v[0].classList.contains('frente'), 'la primera no se enseña en blanco');
+  v[0].onload(); await espera(15);
+  assert(v[0].classList.contains('frente'), 'primera visible');
+  const url = v[0].src;
+  await a.mostrarFotos({ lat: 37.001, lng: -3 }, 0);
+  assert(v[0].classList.contains('frente') && v[0].src === url && !v[1].classList.contains('frente'), 'se mantiene la anterior');
+  assert(/p37\.001/.test(v[1].src), 'la nueva carga detrás');
+  v[1].onload(); await espera(15);
+  assert(v[1].classList.contains('frente') && !v[0].classList.contains('frente'), 'cambio');
+});
+await test('FV31', 'Ficha de Street View: en la reproducción se pide por delante, y al pausar se descarta', async () => {
+  const { a, v, espera } = await dosVisores();
+  await espera(60);
+  await a.loadTrack('R', Array.from({ length: 200 }, (_, i) => ({ lat: 37 + i * 0.0001, lon: -3, ele: 1 })), false);
+  a.PLAY.speed = 6; a.FGSV.lat = 2;
+  near(a.S.pts[a.idxAdelantado(10)].d - a.S.pts[10].d, 6 * 20 / 3.6 * 2, 12, 'metros por delante');
+  a.PLAY.speed = -6; assert(a.idxAdelantado(100) < 100, 'marcha atrás'); a.PLAY.speed = 6;
+  await a.mostrarFotosTrack(10, { reproduccion: true });
+  assert(a.FGSV.busy, 'cargando');
+  a.pausePlay(); v[0].onload && v[0].onload(); await espera(15);
+  assert(!v[0].classList.contains('frente') && !v[1].classList.contains('frente'), 'descartada');
+});

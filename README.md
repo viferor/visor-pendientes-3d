@@ -73,7 +73,9 @@ un punto y guardar el mapa de una ruta para usarla sin cobertura.
   token de cliente gratuito que pone el usuario). Al tocar el track o el perfil, una ficha movible
   muestra la foto más cercana (prefiere las que miran en el sentido de la marcha), permite pasar a las
   siguientes, ampliarla en su visor y abrir **Street View** en ese punto mirando al rumbo de la ruta.
-  Durante la reproducción la foto se actualiza como mucho cada 3 s y cada 60 m.
+  Durante la reproducción la foto se actualiza como mucho cada 3 s y cada 60 m. La de Street View usa dos visores
+  incrustados: la siguiente se pide con antelación (lo que tarda en cargar a esa velocidad) y se carga por detrás,
+  y se cambia cuando ya tiene imagen, sin pasar por blanco ni negro.
 
 ### Sin cobertura
 
