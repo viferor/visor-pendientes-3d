@@ -86,7 +86,8 @@ un punto y guardar el mapa de una ruta para usarla sin cobertura.
   y se cambia cuando ya tiene imagen, sin pasar por blanco ni negro.
   Una flecha en el punto del mapa señala hacia dónde se mira, también al girar la imagen con el dedo.
   En la ruta se usan las panorámicas de Google («© Google»), también las que no tiene clasificadas como exteriores
-  (puentes, calles peatonales), y no las esféricas de particulares ni las que caen dentro de un edificio del mapa; miran hacia donde sigue la ruta en esa misma calle (25 m por delante).
+  (puentes, calles peatonales), y no las esféricas de particulares ni las que caen dentro de un edificio del mapa. Donde las de particulares
+  tapan a la de Google se le piden solo las suyas (StreetViewService, `sources: GOOGLE`); miran hacia donde sigue la ruta en esa misma calle (25 m por delante).
 
 ### Sin cobertura
 

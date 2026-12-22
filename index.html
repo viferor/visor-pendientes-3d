@@ -1873,6 +1873,7 @@ async function mostrarFotos(ll, rumbo, { reproduccion = false, track = null, mir
   });
   if (fallos.length) log('error', 'fotos', fallos.join(' · '));
   if (n !== FOTOS.pedido) return;               // llegó otra petición más nueva
+  if (reproduccion && prefs.ovGsv) { const c = FOTOS.cuenta = FOTOS.cuenta || { si: 0, no: 0 }; if (lista.some(f => f.gsv && !f.ajena)) c.si++; else c.no++; }
   if (!lista.some(f => f.gsv && !f.ajena) && prefs.ovGsv && !fallos.length) {
     const p = track && S.pts && S.pts[track.i], porque = p && SV_PORQUE.get(p.lat.toFixed(5) + ',' + p.lon.toFixed(5) + ',' + (mira ? 90 : 45));
     log('aviso', 'Street View', `sin imagen de la calle en ${ll.lat.toFixed(5)},${ll.lng.toFixed(5)}${p ? ` (km ${(p.d / 1000).toFixed(2)}${mira ? ', ' + mira.nombre : ''})` : ''}${reproduccion ? ' reproduciendo' : ''}${porque ? ' · ' + porque : ''} · se enseñan ${lista.length}`);
@@ -2127,19 +2128,52 @@ async function metadatosStreetView(lat, lon, radio = 40, interiores = false) {
 // Con source=outdoor Google calla las imágenes que no tiene clasificadas como exteriores: puentes y calles peatonales
 // hechos a pie, sobre todo. Por eso, si así no sale ninguna, se repite sin ese filtro, y los interiores se descartan
 // con los edificios del mapa.
+//
+// Los metadatos solo dan la imagen más cercana, y en sitios muy turísticos (visto en el Ponte Vecchio) hay fotos de
+// visitantes cada pocos metros que tapan la de Google por mucho que se pregunte alrededor. Donde lo más cercano es
+// ajeno se usa StreetViewService, que sí deja pedir solo las de Google; los sondeos alrededor quedan de reserva.
+let SV_SERVICIO = null;
+async function servicioSV() {
+  if (SV_SERVICIO) return SV_SERVICIO;
+  try {
+    await Promise.race([cargarMapsJs(claveGoogle()), new Promise((_, no) => setTimeout(() => no(new Error('Google Maps tarda')), 6000))]);
+    return SV_SERVICIO = new google.maps.StreetViewService();
+  } catch (e) { return null; }
+}
+// La de Google más cercana según el servicio: panorámica, null si no hay, o undefined si no se ha podido preguntar
+async function soloGoogle(lat, lon, max) {
+  const svc = await servicioSV();
+  if (!svc) return undefined;
+  const M = google.maps, G = (M.StreetViewSource || {}).GOOGLE || 'google', O = (M.StreetViewSource || {}).OUTDOOR || 'outdoor', cerca = (M.StreetViewPreference || {}).NEAREST || 'nearest';
+  for (const sources of [[G, O], [G]]) {
+    let d;
+    try { d = (await svc.getPanorama({ location: { lat, lng: lon }, radius: max, preference: cerca, sources })).data; }
+    catch (e) { if (/ZERO_RESULTS/.test(String(e && (e.code || e.message)))) continue; log('error', 'Street View', 'servicio de Google: ' + (e && (e.code || e.message))); return undefined; }
+    const c = d && d.location && d.location.latLng;
+    if (!c || !d.location.pano) continue;
+    const m = { estado: 'si', oficial: true, autor: 'Google', pano: d.location.pano, lat: c.lat(), lon: c.lng(), fecha: d.imageDate || null };
+    m.dist = haversine({ lat, lon }, m);
+    if (m.dist > max || (sources.length === 1 && enEdificio(m.lat, m.lon) === true)) continue;
+    return m;
+  }
+  return null;
+}
 const SV_OFICIAL = new Map();
 const SV_PORQUE = new Map();      // punto → qué ha contestado Google cuando no se encuentra imagen (para el registro)
 function oficialCerca(lat, lon, max = 45) {
   const clave = lat.toFixed(5) + ',' + lon.toFixed(5) + ',' + max;
   if (SV_OFICIAL.has(clave)) return SV_OFICIAL.get(clave);
   const kx = 111320 * Math.cos(lat * Math.PI / 180), traza = [];
-  const contar = l => { const c = {}; for (const x of l) { const k = !x ? 'fallo' : x.estado !== 'si' ? 'nada' : x.oficial ? 'Google' + (enEdificio(x.lat, x.lon) ? ' (en edificio)' : '') : '© ' + x.autor; c[k] = (c[k] || 0) + 1; } return Object.entries(c).map(([k, n]) => k + '×' + n).join(', '); };
+  let listo = false;          // el servicio ya ha contestado: no hace falta repetir sin filtro
+  const contar = l => { const c = {}; for (const x of l) { const k = !x ? 'fallo' : x.estado !== 'si' ? 'nada' : x.oficial ? 'Google' + (enEdificio(x.lat, x.lon) ? ' (en edificio)' : '') : 'particulares'; c[k] = (c[k] || 0) + 1; } return Object.entries(c).map(([k, n]) => k + '×' + n).join(', '); };
   const buscar = async todas => {
     const vale = m => m.estado === 'si' && m.oficial && !(todas && enEdificio(m.lat, m.lon) === true);
     const m = await metadatosStreetView(lat, lon, max, todas);
     traza.push((todas ? 'todas' : 'exterior') + ' a ' + max + ' m: ' + contar([m]));
     if (m.estado !== 'si') return null;                 // ni de Google ni de nadie
     if (vale(m)) return m;
+    const s = await soloGoogle(lat, lon, max);
+    if (s !== undefined) { traza.push('solo Google: ' + (s ? 'sí' : 'nada')); listo = true; return s; }
     const puntos = [], anillo = (r, n, radio) => { for (let k = 0; k < n; k++) { const a = k * 2 * Math.PI / n; puntos.push([lat + r * Math.cos(a) / 110540, lon + r * Math.sin(a) / kx, radio, todas]); } };
     if (max <= 30) anillo(max * 0.6, 4, Math.round(max * 0.6));
     else { anillo(12, 4, 9); anillo(26, 8, 14); if (max > 50) anillo(60, 10, 24); }
@@ -2156,7 +2190,7 @@ function oficialCerca(lat, lon, max = 45) {
     return mejor;
   };
   const p = (async () => {
-    const m = (await buscar(false)) || (await buscar(true));
+    const m = (await buscar(false)) || (listo ? null : await buscar(true));
     if (!m) { SV_PORQUE.set(clave, traza.join(' | ')); if (SV_PORQUE.size > 500) SV_PORQUE.delete(SV_PORQUE.keys().next().value); }
     return m;
   })();
@@ -3237,6 +3271,7 @@ function startPlay() {
 }
 function pausePlay(ended) {
   PLAY.on = false;
+  if (FOTOS.cuenta) { log('info', 'Street View', `reproducción hasta el km ${(S.pts && S.sel != null && S.pts[S.sel] ? S.pts[S.sel].d / 1000 : 0).toFixed(2)}: ${FOTOS.cuenta.si} puntos con imagen, ${FOTOS.cuenta.no} sin ella`); FOTOS.cuenta = null; }
   if (FOTOS.enMarcha) { FOTOS.pedido++; FOTOS.ultimo = null; fgsvCancelar(); }   // lo pedido por adelantado ya no toca
   pararPrecargaReproduccion();
   $('live').hidden = true;

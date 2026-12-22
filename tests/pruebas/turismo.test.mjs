@@ -303,9 +303,26 @@ await test('LG2', 'Registro de errores: apunta por qué no hay imagen en un punt
   a.prefs.ovGsv = true; a.FGSV.modo = 'embed'; a.LOG.l.length = 0;
   await a.mostrarFotosTrack(50, { reproduccion: true });
   const t = a.textoLog();
-  assert(/sin imagen de la calle en 37\.\d+,-3\.00000 \(km 1\.\d+\) reproduciendo · exterior a 45 m: nada×1 \| todas a 45 m: © Ana×1 \| alrededor: © Ana×12/.test(t), t);
+  assert(/sin imagen de la calle en 37\.\d+,-3\.00000 \(km 1\.\d+\) reproduciendo · exterior a 45 m: nada×1 \| todas a 45 m: particulares×1 \| alrededor: particulares×12/.test(t), t);
   app.el('logVer').click();
   assert(/sin imagen/.test(app.el('diagTexto').textContent) && !app.el('diag').hidden, 'se ve');
   app.el('logBorrar').click();
   assert(/No hay nada registrado/.test(app.el('diagTexto').textContent), 'se borra');
+});
+
+await test('TU22', 'Turismo: rodeado de fotos de visitantes, le pide a Google solo las suyas (caso del Ponte Vecchio)', async () => {
+  const { app, a } = await paseo(u => /streetview/.test(String(u)) ? resp({ status: 'OK', pano_id: 'TURISTA', copyright: '© Pipa', location: { lat: 37.01, lng: -3 } }) : red(u));
+  const pedidas = []; let modo = 'puente';
+  const g = { maps: { StreetViewPanorama: class {}, StreetViewSource: { GOOGLE: 'google', OUTDOOR: 'outdoor' }, StreetViewPreference: { NEAREST: 'nearest' },
+    StreetViewService: class { async getPanorama(q) { pedidas.push(q.sources.join('+'));
+      if (modo === 'nada' || q.sources.length === 2) throw Object.assign(new Error('x'), { code: 'ZERO_RESULTS' });
+      return { data: { copyright: '© 2025 Google', imageDate: '2025-03', location: { pano: 'PUENTE', latLng: { lat: () => q.location.lat, lng: () => q.location.lng } } } }; } } } };
+  app.sandbox.google = g; app.sandbox.window.google = g;
+  a.prefs.ovGsv = true; a.FGSV.modo = 'embed';
+  await a.mostrarFotosTrack(50, { reproduccion: true });
+  eq(a.FOTOS.lista[0].pano, 'PUENTE', 'la de Google');
+  eq(pedidas.join(), 'google+outdoor,google', 'primero exteriores y después todas las de Google');
+  modo = 'nada'; a.LOG.l.length = 0;
+  await a.mostrarFotosTrack(20);
+  assert(/solo Google: nada/.test(a.textoLog()), a.textoLog());
 });
