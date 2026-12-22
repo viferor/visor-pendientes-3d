@@ -2133,6 +2133,7 @@ async function metadatosStreetView(lat, lon, radio = 40, interiores = false) {
 // visitantes cada pocos metros que tapan la de Google por mucho que se pregunte alrededor. Donde lo más cercano es
 // ajeno se usa StreetViewService, que sí deja pedir solo las de Google; los sondeos alrededor quedan de reserva.
 let SV_SERVICIO = null;
+const SV_MIXTO = { fallos: 0 };
 async function servicioSV() {
   if (SV_SERVICIO) return SV_SERVICIO;
   try {
@@ -2145,10 +2146,12 @@ async function soloGoogle(lat, lon, max) {
   const svc = await servicioSV();
   if (!svc) return undefined;
   const M = google.maps, G = (M.StreetViewSource || {}).GOOGLE || 'google', O = (M.StreetViewSource || {}).OUTDOOR || 'outdoor', cerca = (M.StreetViewPreference || {}).NEAREST || 'nearest';
-  for (const sources of [[G, O], [G]]) {
+  for (const sources of SV_MIXTO.fallos > 2 ? [[G]] : [[G, O], [G]]) {
     let d;
     try { d = (await svc.getPanorama({ location: { lat, lng: lon }, radius: max, preference: cerca, sources })).data; }
-    catch (e) { if (/ZERO_RESULTS/.test(String(e && (e.code || e.message)))) continue; log('error', 'Street View', 'servicio de Google: ' + (e && (e.code || e.message))); return undefined; }
+    catch (e) {
+      if (sources.length === 2 && !/ZERO_RESULTS/.test(String(e && (e.code || e.message)))) { SV_MIXTO.fallos++; continue; }   // a veces no admite las dos condiciones a la vez
+      if (/ZERO_RESULTS/.test(String(e && (e.code || e.message)))) continue; log('error', 'Street View', 'servicio de Google (' + sources.join('+') + '): ' + (e && (e.code || e.message))); return undefined; }
     const c = d && d.location && d.location.latLng;
     if (!c || !d.location.pano) continue;
     const m = { estado: 'si', oficial: true, autor: 'Google', pano: d.location.pano, lat: c.lat(), lon: c.lng(), fecha: d.imageDate || null };
@@ -3205,6 +3208,20 @@ function teselasListas() {
   return true;
 }
 
+// Con relieve, MapLibre coloca el centro de la pantalla a la altitud que tenía al empezar el movimiento y jumpTo() no la
+// actualiza: al subir o bajar, el punto se iba del centro (cientos de píxeles con zoom de calle). Se corrige aquí.
+// k: parte de la diferencia que se corrige (1 = toda), para que la cámara no dé tirones.
+function ajustarAlturaCamara(lon, lat, k = 1) {
+  try {
+    const dif = map.queryTerrainElevation([lon, lat]);      // respecto a la altitud actual del centro
+    if (!Number.isFinite(dif) || Math.abs(dif) < 0.05) return;
+    const e = map.transform.elevation + dif * k;
+    map.transform.elevation = e;
+    if (map._requestedCameraState) map._requestedCameraState.elevation = e;
+  } catch (e) {}
+}
+// Zoom para recorrer una ciudad: si el del mapa no deja ver las calles, o está pegado al suelo, se lleva a uno de calle
+const zoomCalle = () => document.body.classList.contains('foto-grande') ? 16.2 : 16.8;
 function playFrame(now) {
   if (!PLAY.on) return;
   // La hora del primer fotograma puede ser anterior a la del arranque: sin el tope en 0, retrocedía
@@ -3239,7 +3256,13 @@ function playFrame(now) {
   const target = headingAt(i);
   PLAY.brg = PLAY.brg == null ? target : PLAY.brg + angleDiff(PLAY.brg, target) * Math.min(1, dt * 1.2);
   PLAY.moving = true;
-  map.jumpTo({ center: [lon, lat], bearing: PLAY.brg });
+  ajustarAlturaCamara(lon, lat, PLAY.alturaOk ? Math.min(1, dt * 4) : 1); PLAY.alturaOk = true;
+  const camara = { center: [lon, lat], bearing: PLAY.brg };
+  if (PLAY.zoomObj != null) {
+    const z = map.getZoom(), dz = PLAY.zoomObj - z;
+    if (Math.abs(dz) < 0.02) PLAY.zoomObj = null; else camara.zoom = z + dz * Math.min(1, dt * 3);
+  }
+  map.jumpTo(camara);
   PLAY.moving = false;
   // Se prepara el tramo siguiente mientras avanza (con la cámara moviéndose en este sentido)
   if (!SVF.on) precargarReproduccion(i, PLAY.speed < 0 ? -1 : 1);
@@ -3255,6 +3278,8 @@ function startPlay() {
   if (PLAY.speed < 0 && PLAY.x <= 1e-6) { PLAY.x = playAxis(); reiniciarParadas(PLAY.x, -1); }
   fgsvDeFrente();       // la reproducción empieza mirando hacia donde va la ruta
   { const q = S.pts[idxAtAxis(PLAY.x)]; PLAY.pos = { lon: q.lon, lat: q.lat }; }
+  PLAY.alturaOk = false;
+  { const z = map.getZoom(); PLAY.zoomObj = S.visitas.length && (z < 15 || z > 18.5) ? zoomCalle() : null; }
   PLAY.on = true; PLAY.brg = null; PLAY.last = performance.now();
   document.body.classList.add('playing');
   $('playBtn').textContent = '❚❚'; $('playBtn').setAttribute('aria-label', 'Pausa');
@@ -4101,6 +4126,8 @@ function pararEnMonumento(p) {
   const z = map.getZoom(), cerca = Math.max(z, 17);
   TUR.zoom = cerca > z ? { antes: z, cerca } : null;
   map.easeTo({ center: [v.lon, v.lat], zoom: cerca, offset: [0, document.body.classList.contains('foto-grande') ? 0 : -Math.round(window.innerHeight * 0.14)], duration: 1400 });
+  // Al llegar, el centro se pone a la altitud del monumento
+  map.once('moveend', () => { if (PLAY.on || FICHA.v !== v) return; const c = map.getCenter(); ajustarAlturaCamara(c.lng, c.lat); map.triggerRepaint(); });
 }
 // Vuelve al zoom de antes de la parada, salvo que se haya cambiado a mano mientras tanto
 function recuperarZoomTour() {

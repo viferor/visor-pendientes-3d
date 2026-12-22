@@ -47,6 +47,7 @@ un punto y guardar el mapa de una ruta para usarla sin cobertura.
   particulares a menos de 80 m, interiores incluidos, con el nombre de su autor.
 - «Recorrer interior» aparece en la ficha de los monumentos con panorámicas de interior enlazadas en Street View y las
   abre dentro de ella (visor incrustado, sin coste). Si solo hay fotos sueltas, el botón es «Fotos del interior».
+- La reproducción de una ruta turística se acerca a zoom de calle si el mapa está demasiado lejos (o pegado al suelo).
 - Se pueden quitar y añadir monumentos y recalcular. El GPX lleva los monumentos como waypoints.
 
 ### Capas cartográficas

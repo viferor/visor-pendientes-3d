@@ -326,3 +326,18 @@ await test('TU22', 'Turismo: rodeado de fotos de visitantes, le pide a Google so
   await a.mostrarFotosTrack(20);
   assert(/solo Google: nada/.test(a.textoLog()), a.textoLog());
 });
+
+await test('RP3', 'Reproductor: la cámara sigue la altitud del terreno y, en rutas turísticas, usa zoom de calle', async () => {
+  const { app, a } = await paseo(), m = app.mapStub, saltos = [];
+  m.queryTerrainElevation = () => 300 - m.transform.elevation;     // el terreno está a 300 m
+  m.jumpTo = o => saltos.push(o);
+  a.prefs.tourParar = false; a.PLAY.x = 100;
+  a.startPlay(); a.PLAY.last = -100; a.playFrame(0);
+  near(m.transform.elevation, 300, 0.1, 'altitud del centro');
+  assert(saltos[0].zoom > 13, 'se acerca desde zoom 13: ' + saltos[0].zoom);
+  a.pausePlay();
+  a.S.visitas = []; saltos.length = 0;
+  a.startPlay(); a.PLAY.last = -100; a.playFrame(0);
+  eq(saltos[0].zoom, undefined, 'en un track normal no se toca el zoom');
+  a.pausePlay();
+});
