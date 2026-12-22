@@ -161,14 +161,25 @@ body.ver-nombres .visita span{display:block}
 #visitaCard{position:absolute;left:12px;right:12px;margin:0 auto;max-width:460px;bottom:calc(var(--profile-h) + var(--safe-area-inset-bottom, env(safe-area-inset-bottom,0px)) + 30px);
   z-index:9;display:flex;flex-direction:column;gap:10px;padding:12px;background:var(--panel-solid);border:1px solid var(--line);border-radius:12px;max-height:min(62vh, calc(100% - var(--profile-h) - 110px))}
 /* La ficha de fotos sube para que se vean las dos, si no se ha movido a otro sitio */
-body.con-visita:not(.foto-grande) #fotoCard{bottom:calc(var(--profile-h) + var(--safe-area-inset-bottom, env(safe-area-inset-bottom,0px)) + 200px)}
-body.foto-grande #visitaCard{bottom:calc(var(--profile-h) + var(--safe-area-inset-bottom, env(safe-area-inset-bottom,0px)) + 76px)}
+body.con-visita:not(.foto-grande) #fotoCard{bottom:calc(var(--profile-h) + var(--safe-area-inset-bottom, env(safe-area-inset-bottom,0px)) + 56px + min(var(--visita-h, 144px), 220px))}
+body.foto-grande #visitaCard:not(.grande){bottom:calc(var(--profile-h) + var(--safe-area-inset-bottom, env(safe-area-inset-bottom,0px)) + 76px)}
 #visitaCab{display:flex;gap:12px;align-items:flex-start}
 #visitaMini{flex:none;width:76px;height:76px;border-radius:7px;object-fit:cover;background:rgba(255,255,255,.06)}
 #visitaCab div{flex:1;min-width:0}
 #visitaNombre{margin:0;font:700 20px/1.15 var(--display);color:var(--paint);text-wrap:balance}
 #visitaDesc{margin:4px 0 0;font-size:13px;line-height:1.35}
 #visitaCerrar{flex:none;width:34px;height:34px;background:none;border:0;color:var(--muted);font-size:24px;line-height:1;cursor:pointer}
+#visitaInterior{display:flex;flex-direction:column;gap:8px;min-height:0}
+#visitaInterior iframe{width:100%;height:min(44vh,420px);border:0;border-radius:7px;background:#000;display:block}
+#visitaInterior .row{align-items:center;flex-wrap:nowrap}
+#visitaInterior .btn{flex:none}
+#visitaIntTxt{flex:1;min-width:0}
+#visitaCard.interior{max-height:none}
+#visitaCard.grande{inset:0;max-width:none;border:0;border-radius:0;z-index:12;
+  padding:calc(12px + var(--safe-area-inset-top, env(safe-area-inset-top,0px))) 12px calc(12px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom,0px)))}
+#visitaCard.grande #visitaInterior{flex:1}
+#visitaCard.grande #visitaInterior iframe{flex:1;height:auto;min-height:0}
+#visitaCard.interior #visitaMini,#visitaCard.interior #visitaDesc{display:none}
 #visitaInfo{overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:10px;font-size:14.5px;line-height:1.5}
 #visitaFoto{width:100%;flex:none;max-height:230px;object-fit:cover;border-radius:7px}
 #visitaTexto{margin:0;white-space:pre-line}
@@ -649,7 +660,17 @@ body.layout .movable *{pointer-events:none}
     <p class="hint" id="visitaJunto" hidden></p>
     <p class="hint"><a id="visitaWiki" target="_blank" rel="noopener" hidden>Leer completo en Wikipedia</a> <span id="visitaCred" hidden>· texto CC BY-SA, foto de Wikimedia Commons</span></p>
   </div>
+  <div id="visitaInterior" hidden>
+    <iframe id="visitaIntMarco" title="Interior del monumento" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
+    <div class="row">
+      <button class="btn" type="button" id="visitaIntAnt" aria-label="Interior anterior">‹</button>
+      <span class="hint" id="visitaIntTxt" aria-live="polite"></span>
+      <button class="btn" type="button" id="visitaIntSig" aria-label="Interior siguiente">›</button>
+      <button class="btn" type="button" id="visitaIntGrande" aria-pressed="false">Ampliar</button>
+    </div>
+  </div>
   <div class="row">
+    <button class="btn" type="button" id="visitaVerInt" aria-expanded="false" aria-controls="visitaInterior" hidden>Interior</button>
     <button class="btn" type="button" id="visitaMas" aria-expanded="false" aria-controls="visitaInfo">Información</button>
     <a class="btn" id="visitaSv" target="_blank" rel="noopener" style="text-decoration:none">Street View</a>
     <button class="btn primary" type="button" id="visitaSeguir" hidden>Seguir ▶</button>
@@ -2088,23 +2109,59 @@ function oficialCerca(lat, lon, max = 45) {
   if (SV_OFICIAL.size > 4000) SV_OFICIAL.delete(SV_OFICIAL.keys().next().value);
   return p;
 }
-// Fotos esféricas de particulares alrededor de un monumento (también interiores): como Google solo contesta con la
-// más próxima a cada punto, se pregunta en el centro y en dos anillos. Se ven con ‹ › detrás de la de Google.
+// Todas las panorámicas (de Google o de particulares, también interiores) a menos de 80 m de un monumento. Como Google
+// solo contesta con la más próxima a cada punto, se pregunta en el centro y en dos anillos.
+const PANOS_MON = new Map();
+function panosAlrededor(v) {
+  const clave = v.lat.toFixed(5) + ',' + v.lon.toFixed(5);
+  if (PANOS_MON.has(clave)) return PANOS_MON.get(clave);
+  const p = (async () => {
+    const kx = 111320 * Math.cos(v.lat * Math.PI / 180), puntos = [[v.lat, v.lon, 50]];
+    for (const [r, n, radio] of [[25, 6, 18], [55, 10, 22]]) for (let k = 0; k < n; k++) {
+      const a = k * 2 * Math.PI / n;
+      puntos.push([v.lat + r * Math.cos(a) / 110540, v.lon + r * Math.sin(a) / kx, radio]);
+    }
+    const res = await Promise.allSettled(puntos.map(q => metadatosStreetView(q[0], q[1], q[2], true))), out = new Map();
+    if (res.every(x => x.status === 'rejected')) throw res[0].reason;
+    for (const x of res) {
+      const m = x.status === 'fulfilled' ? x.value : null;
+      if (!m || m.estado !== 'si' || !m.pano || out.has(m.pano)) continue;
+      const alMonumento = haversine(m, v);
+      if (alMonumento <= 80) out.set(m.pano, { ...m, alMonumento });
+    }
+    return [...out.values()].sort((a, b) => a.alMonumento - b.alMonumento);
+  })();
+  PANOS_MON.set(clave, p);
+  p.catch(() => PANOS_MON.delete(clave));
+  return p;
+}
+// Las de particulares, para la ficha de fotos. Se ven con ‹ › detrás de la de Google.
 async function fotosAjenas(v) {
-  const kx = 111320 * Math.cos(v.lat * Math.PI / 180), puntos = [[v.lat, v.lon, 50]];
-  for (const [r, n, radio] of [[25, 6, 18], [55, 10, 22]]) for (let k = 0; k < n; k++) {
-    const a = k * 2 * Math.PI / n;
-    puntos.push([v.lat + r * Math.cos(a) / 110540, v.lon + r * Math.sin(a) / kx, radio]);
-  }
-  const res = await Promise.allSettled(puntos.map(q => metadatosStreetView(q[0], q[1], q[2], true))), out = new Map();
-  for (const x of res) {
-    const m = x.status === 'fulfilled' ? x.value : null;
-    if (!m || m.estado !== 'si' || m.oficial || !m.pano || out.has(m.pano)) continue;
-    const alMonumento = haversine(m, v);
-    if (alMonumento <= 80) out.set(m.pano, { fuente: 'Street View de particulares', gsv: true, ajena: true, id: m.pano, pano: m.pano, lat: m.lat, lon: m.lon,
-      fecha: m.fecha, autor: m.autor, alMonumento, ver: `https://www.google.com/maps/@?api=1&map_action=pano&pano=${encodeURIComponent(m.pano)}` });
-  }
-  return [...out.values()].sort((a, b) => a.alMonumento - b.alMonumento).slice(0, 12);
+  return (await panosAlrededor(v)).filter(m => !m.oficial).slice(0, 12).map(m => ({ fuente: 'Street View de particulares', gsv: true, ajena: true,
+    id: m.pano, pano: m.pano, lat: m.lat, lon: m.lon, fecha: m.fecha, autor: m.autor, alMonumento: m.alMonumento,
+    ver: `https://www.google.com/maps/@?api=1&map_action=pano&pano=${encodeURIComponent(m.pano)}` }));
+}
+// Interior de un monumento: [{ pano, autor, recorrido, rumbo }]. Es interior lo que Google no da al pedir solo exteriores
+// en ese mismo sitio. recorrido: la panorámica está enlazada con otras y se puede andar por ellas; de cada autor se
+// deja una sola entrada, porque desde ella se llega al resto.
+async function interioresDe(v) {
+  const dentro = [];
+  await enParalelo(await panosAlrededor(v), 6, async m => {
+    const f = await metadatosStreetView(m.lat, m.lon, 5);
+    if (f.estado !== 'si' || f.pano !== m.pano) dentro.push(m);
+  });
+  if (!dentro.length) return [];
+  let svc = null;
+  try { await cargarMapsJs(claveGoogle()); svc = new google.maps.StreetViewService(); } catch (e) {}
+  const out = [];
+  await enParalelo(dentro, 4, async m => {
+    let enlaces = [];
+    if (svc) try { const r = await svc.getPanorama({ pano: m.pano }); enlaces = (r.data && r.data.links || []).filter(l => l && l.pano); } catch (e) {}
+    out.push({ pano: m.pano, autor: m.autor, lat: m.lat, lon: m.lon, alMonumento: m.alMonumento, recorrido: enlaces.length > 0, n: enlaces.length, rumbo: enlaces.length ? enlaces[0].heading || 0 : 0 });
+  });
+  out.sort((a, b) => (b.recorrido - a.recorrido) || a.alMonumento - b.alMonumento);
+  const autores = new Set();
+  return out.filter(m => { if (!m.recorrido) return true; if (autores.has(m.autor)) return false; autores.add(m.autor); return true; }).slice(0, 12);
 }
 // Orden de las fuentes: la calle de Google, las de particulares y el resto
 const rangoFoto = f => f.ajena ? 1 : f.gsv ? 0 : 2;
@@ -3764,7 +3821,7 @@ function ponerVisitas(visitas) {
 function nombresVisitas() { document.body.classList.toggle('ver-nombres', map.getZoom() >= 15.5); }
 map.on('zoomend', nombresVisitas);
 /* Ficha del monumento */
-const FICHA = { v: null, n: 0, cache: new Map() };
+const FICHA = { v: null, n: 0, int: [], intIdx: 0, cache: new Map() };
 // Artículo de Wikipedia (español y, si no hay, inglés) a partir del identificador de Wikidata
 async function infoMonumento(id) {
   if (FICHA.cache.has(id)) return FICHA.cache.get(id);
@@ -3798,16 +3855,53 @@ async function cargarInfoVisita() {
   catch (e) { if (FICHA.n === n) pintarInfoVisita(null, e.message); }
 }
 function desplegarVisita(on) {
+  if (on) verInterior(false);
   $('visitaInfo').hidden = !on;
   $('visitaMini').style.display = on ? 'none' : '';       // desplegada, la foto grande sustituye a la pequeña
   $('visitaMas').setAttribute('aria-expanded', String(on));
   $('visitaMas').textContent = on ? 'Menos' : 'Información';
   if (on && !FICHA.lista) cargarInfoVisita();             // si antes falló, se reintenta
 }
+// Interior del monumento dentro de la ficha. Va en el visor incrustado, que no se cobra y trae las flechas para andar.
+async function buscarInterior(v) {
+  const n = FICHA.n;
+  FICHA.int = []; FICHA.intIdx = 0;
+  $('visitaVerInt').hidden = true;
+  let l = [];
+  try { l = await interioresDe(v); } catch (e) { return; }
+  if (FICHA.n !== n || !l.length) return;
+  FICHA.int = l;
+  $('visitaVerInt').hidden = false;
+  $('visitaVerInt').textContent = textoInterior();
+}
+const textoInterior = () => FICHA.int.length && FICHA.int[0].recorrido ? 'Recorrer interior' : 'Fotos del interior';
+function verInterior(on) {
+  on = !!on && !!(FICHA.int && FICHA.int.length);
+  if (on) desplegarVisita(false);
+  $('visitaInterior').hidden = !on;
+  $('visitaCard').classList.toggle('interior', on);
+  if (!on) interiorGrande(false);
+  $('visitaVerInt').setAttribute('aria-expanded', String(on));
+  $('visitaVerInt').textContent = on ? 'Salir del interior' : textoInterior();
+  if (on) pintarInterior(); else if ($('visitaIntMarco').src) $('visitaIntMarco').src = 'about:blank';   // no sigue gastando datos
+}
+function pintarInterior() {
+  const l = FICHA.int, m = l[FICHA.intIdx];
+  $('visitaIntMarco').src = urlEmbedStreetView(m, m.rumbo);
+  $('visitaIntAnt').hidden = $('visitaIntSig').hidden = l.length < 2;
+  $('visitaIntTxt').textContent = (m.recorrido ? 'Toca las flechas para avanzar' : 'Foto fija: arrastra para mirar') + (m.autor ? ' · ' + m.autor : '') + (l.length > 1 ? ` · ${FICHA.intIdx + 1}/${l.length}` : '');
+}
+function interiorGrande(on) {
+  $('visitaCard').classList.toggle('grande', on);
+  $('visitaIntGrande').setAttribute('aria-pressed', String(on));
+  $('visitaIntGrande').textContent = on ? 'Reducir' : 'Ampliar';
+}
 // parada: la reproducción se ha detenido aquí, y la ficha ofrece seguir
 function abrirVisita(v, i, parada = false) {
   if (!parada && PLAY.on) pausePlay();
-  FICHA.v = v; FICHA.n++; FICHA.lista = false;
+  FICHA.v = v; FICHA.n++; FICHA.lista = false; FICHA.int = [];
+  verInterior(false);
+  buscarInterior(v);
   $('visitaNombre').textContent = (i + 1) + '. ' + v.nombre;
   $('visitaDesc').textContent = v.desc || '';
   $('visitaJunto').hidden = !(v.junto && v.junto.length);
@@ -3825,8 +3919,13 @@ function abrirVisita(v, i, parada = false) {
   const sig = S.visitas[i + (PLAY.speed < 0 ? -1 : 1)];
   if (parada && sig && /^Q\d+$/.test(sig.id || '')) infoMonumento(sig.id).then(x => { if (x.foto) new Image().src = x.foto; }).catch(() => {});
 }
-function cerrarVisita() { document.body.classList.remove('con-visita'); FICHA.v = null; FICHA.n++; $('visitaCard').hidden = true; }
+function cerrarVisita() { document.body.classList.remove('con-visita'); verInterior(false); FICHA.v = null; FICHA.n++; $('visitaCard').hidden = true; }
 $('visitaCerrar').addEventListener('click', cerrarVisita);
+$('visitaVerInt').addEventListener('click', () => verInterior($('visitaInterior').hidden));
+$('visitaIntGrande').addEventListener('click', () => interiorGrande(!$('visitaCard').classList.contains('grande')));
+for (const [id, s] of [['visitaIntAnt', -1], ['visitaIntSig', 1]]) $(id).addEventListener('click', () => { const n = FICHA.int.length; FICHA.intIdx = (FICHA.intIdx + s + n) % n; pintarInterior(); });
+// La ficha de fotos se coloca justo encima de esta, mida lo que mida
+if (typeof ResizeObserver === 'function') new ResizeObserver(() => { const h = $('visitaCard').offsetHeight; if (h) document.body.style.setProperty('--visita-h', h + 'px'); }).observe($('visitaCard'));
 $('visitaMas').addEventListener('click', () => desplegarVisita($('visitaInfo').hidden));
 $('visitaSeguir').addEventListener('click', () => startPlay());
 

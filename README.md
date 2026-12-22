@@ -45,6 +45,8 @@ un punto y guardar el mapa de una ruta para usarla sin cobertura.
   90 m), no por su punto central, y los metros sin imagen cuentan doble al elegir entre calles alternativas.
 - En los monumentos, con Street View activado, detrás de la imagen de Google se ven con ‹ › las fotos esféricas de
   particulares a menos de 80 m, interiores incluidos, con el nombre de su autor.
+- «Recorrer interior» aparece en la ficha de los monumentos con panorámicas de interior enlazadas en Street View y las
+  abre dentro de ella (visor incrustado, sin coste). Si solo hay fotos sueltas, el botón es «Fotos del interior».
 - Se pueden quitar y añadir monumentos y recalcular. El GPX lleva los monumentos como waypoints.
 
 ### Capas cartográficas

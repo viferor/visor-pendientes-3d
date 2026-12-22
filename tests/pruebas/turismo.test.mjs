@@ -223,3 +223,37 @@ await test('TU17', 'Turismo: en un monumento sale primero la imagen de Google y 
   await a.mostrarFotosTrack(50);
   eq(a.FOTOS.lista.map(x => x.pano).join(), 'CALLE', 'en la ruta no hay fotos ajenas');
 });
+
+/* Interiores: SALA1 y SALA2 son de un mismo recorrido, SUELTA no está enlazada y PLAZA es exterior */
+const conInterior = async () => {
+  const sitios = [['SALA1', 37.01, '© Museo'], ['SALA2', 37.01022, '© Museo'], ['SUELTA', 37.0098, '© Ana'], ['PLAZA', 37.0105, '© Google']];
+  const f = u => { u = String(u); if (!/streetview/.test(u)) return red(u);
+    const lat = +/location=([-\d.]+)/.exec(u)[1], r = +/radius=(\d+)/.exec(u)[1], fuera = /source=outdoor/.test(u);
+    const c = sitios.filter(s => !fuera || s[0] === 'PLAZA').map(s => ({ s, d: Math.abs(s[1] - lat) * 111195 })).filter(x => x.d <= r).sort((a, b) => a.d - b.d)[0];
+    return c ? resp({ status: 'OK', pano_id: c.s[0], copyright: c.s[2], location: { lat: c.s[1], lng: -3.0001 } }) : resp({ status: 'ZERO_RESULTS' }); };
+  const x = await paseo(f);
+  const g = { maps: { StreetViewPanorama: class {}, StreetViewService: class { async getPanorama({ pano }) { return { data: { links: /^SALA/.test(pano) ? [{ pano: 'OTRA', heading: 120 }] : [] } }; } } } };
+  x.app.sandbox.google = g; x.app.sandbox.window.google = g;
+  return x;
+};
+await test('TU18', 'Turismo: distingue los interiores y pone primero el que se puede recorrer, una entrada por autor', async () => {
+  const { a } = await conInterior();
+  const l = await a.interioresDe(a.S.visitas[1]);
+  eq(l.map(m => m.pano + (m.recorrido ? '+' : '')).join(), 'SALA1+,SUELTA', 'interiores');
+});
+await test('TU19', 'Turismo: el interior se ve dentro de la ficha, y el botón solo sale si lo hay', async () => {
+  const { app, a } = await conInterior(), pausa = () => new Promise(r => setTimeout(r, 60));
+  a.abrirVisita(a.S.visitas[1], 1); await pausa();
+  eq(app.el('visitaVerInt').hidden, false, 'hay botón');
+  eq(app.el('visitaVerInt').textContent, 'Recorrer interior', 'texto');
+  app.el('visitaVerInt').click();
+  eq(app.el('visitaInterior').hidden, false, 'se despliega');
+  assert(/pano=SALA1&heading=120/.test(app.el('visitaIntMarco').src), app.el('visitaIntMarco').src);
+  app.el('visitaIntSig').click();
+  assert(/pano=SUELTA/.test(app.el('visitaIntMarco').src) && /Foto fija/.test(app.el('visitaIntTxt').textContent), 'siguiente');
+  app.el('visitaMas').click();
+  eq(app.el('visitaInterior').hidden, true, 'al abrir la información se cierra el interior');
+  eq(app.el('visitaIntMarco').src, 'about:blank', 'y se descarga');
+  a.abrirVisita(a.S.visitas[0], 0); await pausa();
+  eq(app.el('visitaVerInt').hidden, true, 'un monumento sin interiores no lleva botón');
+});
