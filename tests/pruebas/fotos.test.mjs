@@ -474,12 +474,14 @@ await test('WM1', 'Wikimedia: pinta los puntos de la zona, no repite la consulta
   const antes = n; await a.cargarPuntosWm();
   eq(n, antes, 'la zona ya cargada no se vuelve a pedir');
   app.mapStub.addLayer({ id: 'wm-pt' }); app.mapStub.project = () => ({ x: 100, y: 100 });
-  app.mapStub.queryRenderedFeatures = () => [{ geometry: { coordinates: [-16.94, 32.7601] }, properties: { id: 6 } }];
+  app.mapStub.querySourceFeatures = () => [{ geometry: { coordinates: [-16.94, 32.7601] }, properties: { id: 6 } }];
+  n = 0;
   eq(a.tocarPuntoWm([100, 100]), true, 'toque en un punto'); await espera(20);
+  eq(n, 0, 'tocar no vuelve a buscar en Wikimedia');
   eq(a.FOTOS.lista[a.FOTOS.idx].id, 6, 'abre la tocada');
   const m = app.el('fotoMeta').textContent;
   assert(/^Vereda do Areeiro 360 · Ana · CC BY-SA 4\.0 · /.test(m), m);
-  app.mapStub.queryRenderedFeatures = () => [];
+  app.mapStub.querySourceFeatures = () => [];
   eq(a.tocarPuntoWm([100, 100]), false, 'fuera de los puntos sigue el toque normal');
 });
 
@@ -489,11 +491,11 @@ await test('WM2', 'Wikimedia: al tocar el número de un grupo se abre en abanico
   a.prefs.ovWm = true; m.addLayer({ id: 'wm-pt' }); m.project = () => ({ x: 100, y: 100 });
   const hojas = n => Array.from({ length: n }, (_, i) => ({ geometry: { coordinates: [-3, 37] }, properties: { id: i, t: 'f' + i } }));
   m.getSource = () => ({ getClusterLeaves: async (id, n) => hojas(Math.min(n, 9)), getClusterExpansionZoom: async () => 15, setData() {} });
-  const grupo = n => { m.queryRenderedFeatures = () => [{ geometry: { coordinates: [-3, 37] }, properties: { cluster_id: 1, point_count: n } }]; };
+  const grupo = n => { m.querySourceFeatures = () => [{ geometry: { coordinates: [-3, 37] }, properties: { cluster_id: 1, point_count: n } }]; };
   grupo(9); m._easeTo = [];
   eq(a.tocarPuntoWm([100, 100]), true, 'toque'); await espera(20);
   assert(a.ABANICO.m, 'abierto');
-  m.queryRenderedFeatures = () => [];
+  m.querySourceFeatures = () => [];
   eq(a.tocarPuntoWm([5, 5]), true, 'tocar fuera solo cierra'); eq(a.ABANICO.m, null, 'cerrado');
   grupo(200); m._easeTo = []; a.tocarPuntoWm([100, 100]); await espera(20);
   near(m._easeTo[0].zoom, 15.3, 0.01, 'se acerca a donde se parte');
@@ -501,4 +503,18 @@ await test('WM2', 'Wikimedia: al tocar el número de un grupo se abre en abanico
   eq(h.length, 36, 'sitios');
   assert(h.every((p, i) => h.every((q, k) => k === i || Math.hypot(p[0] - q[0], p[1] - q[1]) >= 44)), 'sin pisarse');
   assert(Math.max(...h.map(p => Math.abs(p[0]))) < 170, 'cabe en un móvil');
+});
+
+await test('WM3', 'Wikimedia: si el buscador está saturado, los puntos se reintentan solos; y no se tocan los que tapa el monte', async () => {
+  let n = 0;
+  const app = loadApp({ fetchImpl: u => /geosearch/.test(String(u)) ? (n++, resp({ error: { info: 'Search is currently too busy' } })) : resp({}) }), a = app.api(), m = app.mapStub;
+  await arrancada(a);
+  a.prefs.ovWm = true; a.LOG.l.length = 0; await a.cargarPuntosWm();
+  assert(n >= 1 && a.WM.fallos >= 1 && /too busy/.test(a.textoLog()), a.textoLog());
+  a.prefs.ovWm = false;
+  m.transform.elevation = 0; m.transform.getCameraPosition = () => ({ lngLat: { lng: 0, lat: 0 }, altitude: 500 });
+  m.queryTerrainElevation = ([, la]) => 0;
+  eq(a.tapadoPorTerreno([0, 0.01]), false, 'llano');
+  m.queryTerrainElevation = ([, la]) => Math.abs(la - 0.005) < 0.001 ? 900 : 0;
+  eq(a.tapadoPorTerreno([0, 0.01]), true, 'con un monte en medio');
 });

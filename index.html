@@ -1706,7 +1706,7 @@ async function fotosMapillary(ll, radio) {
 }
 /* Wikimedia Commons: fotos libres con su sitio (monumentos, cumbres, miradores, senderos). Sin clave ni coste. */
 const WM_API = 'https://commons.wikimedia.org/w/api.php?format=json&origin=*&action=query';
-const WM = { pts: new Map(), zonas: [], n: 0, t: 0, max: 6000 };
+const WM = { pts: new Map(), zonas: [], n: 0, t: 0, max: 6000, fallos: 0 };
 const wmEsFoto = t => /\.(jpe?g|png|webp|tiff?)$/i.test(t);
 const wmNombre = t => t.replace(/^[^:]+:/, '').replace(/\.[a-z]+$/i, '').replace(/_/g, ' ');
 // Solo texto: después se pone siempre con textContent
@@ -1717,7 +1717,12 @@ async function wmCerca(lat, lon, radio, limite) {
   return ((j.query && j.query.geosearch) || []).filter(x => wmEsFoto(x.title));
 }
 async function fotosWikimedia(ll, radio) {
-  const l = (await wmCerca(ll.lat, ll.lng, radio, 50)).slice(0, 50);
+  // Los puntos del mapa ya traen sitio y título: no se vuelve a buscar (el buscador de Wikimedia se satura a menudo)
+  const p0 = { lat: ll.lat, lon: ll.lng };
+  let l = [...WM.pts.values()].map(f => ({ pageid: f.properties.id, title: 'File:' + f.properties.titulo, lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] }))
+    .map(x => ({ ...x, dist: haversine(p0, x) })).filter(x => x.dist <= radio).sort((a, b) => a.dist - b.dist);
+  if (!l.length && !WM.zonas.some(z => haversine(z, p0) + radio <= z.r)) l = await wmCerca(ll.lat, ll.lng, radio, 50);
+  l = l.slice(0, 50);
   if (!l.length) return [];
   const j = await turJson(`${WM_API}&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=1280&iiextmetadatafilter=Artist|LicenseShortName|DateTimeOriginal&pageids=${l.map(x => x.pageid).join('|')}`, 20000, 'Wikimedia Commons');
   const p = (j.query && j.query.pages) || {};
@@ -1738,22 +1743,54 @@ async function cargarPuntosWm() {
   if (WM.zonas.some(z => haversine(z, { lat: c.lat, lon: c.lng }) + radio * 0.6 <= z.r)) return;
   const n = ++WM.n;
   let l;
-  try { l = await wmCerca(c.lat, c.lng, radio, 500); } catch (x) { return; }        // ya queda en el registro
+  try { l = await wmCerca(c.lat, c.lng, radio, 500); WM.fallos = 0; }
+  catch (x) {
+    log('error', 'fotos', x);
+    // Saturado o sin red: se reintenta solo, cada vez con más espera
+    if (n === WM.n && WM.fallos < 5) { clearTimeout(WM.t); WM.t = setTimeout(cargarPuntosWm, 3000 * Math.pow(2, WM.fallos++)); }
+    if (!WM.pts.size) setStatusNota('Wikimedia está saturado ahora mismo. Los puntos naranjas saldrán en cuanto responda.', true);
+    return;
+  }
   WM.zonas.push({ lat: c.lat, lon: c.lng, r: l.length >= 450 ? l[l.length - 1].dist : radio });
   if (WM.zonas.length > 80) WM.zonas.shift();
   if (WM.pts.size > WM.max) { WM.pts.clear(); WM.zonas = WM.zonas.slice(-1); }
-  for (const x of l) WM.pts.set(x.pageid, { type: 'Feature', geometry: { type: 'Point', coordinates: [x.lon, x.lat] }, properties: { id: x.pageid, t: wmNombre(x.title) } });
+  for (const x of l) WM.pts.set(x.pageid, { type: 'Feature', geometry: { type: 'Point', coordinates: [x.lon, x.lat] }, properties: { id: x.pageid, t: wmNombre(x.title), titulo: x.title.replace(/^[^:]+:/, '') } });
   if (n === WM.n || l.length) map.getSource('wm').setData({ type: 'FeatureCollection', features: [...WM.pts.values()] });
 }
-map.on('moveend', () => { if (!prefs.ovWm) return; clearTimeout(WM.t); WM.t = setTimeout(cargarPuntosWm, 500); });
+map.on('moveend', () => { if (!prefs.ovWm) return; clearTimeout(WM.t); WM.fallos = 0; WM.t = setTimeout(cargarPuntosWm, 700); });
 // Toque sobre un punto naranja: abre esa foto; sobre un número (o varias fotos en el mismo sitio), se abre en abanico con
 // miniaturas para elegir. Con más de las que caben, el mapa se acerca hasta donde el grupo se parte. true si había algo.
 const ABANICO = { m: null, max: 36, n: 0 };
+// Qué puntos hay bajo el dedo, del más cercano al más lejano. queryRenderedFeatures() no cuenta con el relieve: en
+// montaña reconocía 6 de 35. Aquí se proyecta cada punto con su altitud y se descartan los que tapa el terreno.
+function puntoWmEn(px, r = 26) {
+  const vistos = new Set(), out = [];
+  for (const f of map.querySourceFeatures('wm')) {
+    const p = f.properties, k = p.point_count ? 'g' + p.cluster_id : 'f' + p.id;
+    if (vistos.has(k)) continue;
+    vistos.add(k);
+    const q = map.project(f.geometry.coordinates), d = Math.hypot(q.x - px[0], q.y - px[1]);
+    if (d <= r) out.push({ f, d });
+  }
+  return out.sort((a, b) => a.d - b.d).filter(x => !tapadoPorTerreno(x.f.geometry.coordinates));
+}
+function tapadoPorTerreno([lon, lat]) {
+  try {
+    const c = map.transform.getCameraPosition(), h = altitudTerreno(lon, lat);
+    if (!c || !Number.isFinite(h) || !Number.isFinite(c.altitude)) return false;
+    const margen = 0.01 * haversine({ lat, lon }, { lat: c.lngLat.lat, lon: c.lngLat.lng }) + 8;
+    for (let k = 1; k <= 14; k++) {
+      const t = k / 15;
+      if (altitudTerreno(lon + (c.lngLat.lng - lon) * t, lat + (c.lngLat.lat - lat) * t) > h + (c.altitude - h) * t + margen) return true;
+    }
+  } catch (e) {}
+  return false;
+}
 function tocarPuntoWm(px) {
   if (!prefs.ovWm || !map.getLayer('wm-pt')) return false;
-  const l = map.queryRenderedFeatures([[px[0] - 14, px[1] - 14], [px[0] + 14, px[1] + 14]], { layers: ['wm-pt', 'wm-grupo'] });
+  const bajo = puntoWmEn(px), l = bajo.filter(x => x.d <= Math.max(12, (bajo[0] ? bajo[0].d : 0) + 5)).map(x => x.f);
   if (!l.length) { const habia = !!ABANICO.m; cerrarAbanico(); return habia; }     // tocar fuera solo cierra el abanico
-  const a = l.map(f => { const q = map.project(f.geometry.coordinates); return { f, d: Math.hypot(q.x - px[0], q.y - px[1]) }; }).sort((x, y) => x.d - y.d)[0].f;
+  const a = l[0];
   if (a.properties.point_count) { abrirGrupoWm(a); return true; }
   const ids = [...new Set(l.filter(f => !f.properties.point_count).map(f => f.properties.id))];
   if (ids.length > 1) abrirAbanico(a.geometry.coordinates, ids.map(id => WM.pts.get(id)).filter(Boolean));
@@ -2051,7 +2088,8 @@ async function mostrarFotos(ll, rumbo, { reproduccion = false, track = null, mir
   if (reproduccion && prefs.ovGsv) { const c = FOTOS.cuenta = FOTOS.cuenta || { si: 0, no: 0 }; if (lista.some(f => f.gsv && !f.ajena)) c.si++; else c.no++; }
   if (!lista.some(f => f.gsv && !f.ajena) && prefs.ovGsv && !fallos.length) {
     const p = track && S.pts && S.pts[track.i], porque = p && SV_PORQUE.get(p.lat.toFixed(5) + ',' + p.lon.toFixed(5) + ',' + (mira ? 90 : 45));
-    log('aviso', 'Street View', `sin imagen de la calle en ${ll.lat.toFixed(5)},${ll.lng.toFixed(5)}${p ? ` (km ${(p.d / 1000).toFixed(2)}${mira ? ', ' + mira.nombre : ''})` : ''}${reproduccion ? ' reproduciendo' : ''}${porque ? ' · ' + porque : ''} · se enseñan ${lista.length}`);
+    // Reproduciendo por donde Google no tiene nada, basta con el recuento del final
+    if (!(reproduccion && porque && !/particulares|Google|fallo/.test(porque))) log('aviso', 'Street View', `sin imagen de la calle en ${ll.lat.toFixed(5)},${ll.lng.toFixed(5)}${p ? ` (km ${(p.d / 1000).toFixed(2)}${mira ? ', ' + mira.nombre : ''})` : ''}${reproduccion ? ' reproduciendo' : ''}${porque ? ' · ' + porque : ''} · se enseñan ${lista.length}`);
   }
   // Un tramo sin imagen de la calle no vacía la ficha en plena reproducción: se queda la anterior y se avisa
   if (reproduccion && !lista.length && FOTOS.lista.length) { $('fotoMeta').textContent = fallos.length ? 'No se pudo consultar: ' + fallos.join(' · ') : 'Sin imagen de la calle en este tramo'; return; }
@@ -3990,7 +4028,7 @@ const TUR_MAX_CONSULTAS = 8;   // consultas extra para esquivar calles repetidas
 /* Qué cuenta como monumento. Wikidata también sitúa en la ciudad reinos, batallas, estadios o facultades. */
 const TUR_TIPOS = new Set(['Q16560', 'Q4989906', 'Q570116', 'Q33506', 'Q207694', 'Q16970', 'Q2977', 'Q56242215', 'Q120560', 'Q163687', 'Q44613', 'Q160742', 'Q32815', 'Q34627',
   'Q23413', 'Q57821', 'Q57346', 'Q839954', 'Q82117', 'Q12280', 'Q174782', 'Q483453', 'Q179700', 'Q12518', 'Q39614', 'Q1497375', 'Q907116', 'Q28077', 'Q24354', 'Q44539']);
-const TUR_NO = /\b(municipio|ciudad de|capital de|barrio|distrito|comarca|provincia|[áa]rea metropolitana|reino|taifa|emirato|imperio|estado hist|batalla|sitio de|asedio|masacre|conquista|tratado|edicto|decreto|estadio|f[úu]tbol|baloncesto|deportes|universidad|facultad|instituto|colegio|escuela|hospital|estaci[óo]n|metro|tranv[íi]a|aeropuerto|hotel|empresa|equipo|club|evento|festival|campeonato|juegos|atentado|incendio|terremoto|vino|r[íi]o|calle|avenida|embajada|ministerio|di[óo]cesis|pintura|cuadro|peri[óo]dico|neighbou?rhood|district|municipality|capital of|kingdom|battle|siege|massacre|treaty|stadium|university|faculty|school|railway|station|airport|company|event|street|embassy|painting|wine|river|football|human settlement)\b/i;
+const TUR_NO = /\b(isla|archipi[ée]lago|island|archipelago|regi[óo]n|monta[ñn]a|mountain|cordillera|playa|beach|municipio|ciudad de|capital de|barrio|distrito|comarca|provincia|[áa]rea metropolitana|reino|taifa|emirato|imperio|estado hist|batalla|sitio de|asedio|masacre|conquista|tratado|edicto|decreto|estadio|f[úu]tbol|baloncesto|deportes|universidad|facultad|instituto|colegio|escuela|hospital|estaci[óo]n|metro|tranv[íi]a|aeropuerto|hotel|empresa|equipo|club|evento|festival|campeonato|juegos|atentado|incendio|terremoto|vino|r[íi]o|calle|avenida|embajada|ministerio|di[óo]cesis|pintura|cuadro|peri[óo]dico|neighbou?rhood|district|municipality|capital of|kingdom|battle|siege|massacre|treaty|stadium|university|faculty|school|railway|station|airport|company|event|street|embassy|painting|wine|river|football|human settlement)\b/i;
 const TUR_SI = /(catedral|bas[íi]lica|iglesia|ermita|capilla|monasterio|convento|abad[íi]a|cartuja|mezquita|sinagoga|templo|palacio|palaci|alc[áa]zar|alcazaba|castillo|fortaleza|fortific|muralla|torre|puerta|arco|puente|acueducto|teatro|anfiteatro|museo|monumento|fuente|plaza|jard[íi]n|parque|mirador|ba[ñn]os|hammam|yacimiento|mausoleo|pante[óo]n|obelisco|estatua|patrimonio|inter[ée]s cultural|edificio|galer[íi]a|cathedral|basilica|church|chapel|monastery|abbey|mosque|synagogue|temple|palace|castle|fortress|tower|gate|arch|bridge|aqueduct|theat(re|er)|museum|monument|fountain|square|garden|park|ruins|archaeolog|tomb|statue|landmark|heritage|building)/i;
 function esMonumento(m) {
   const desc = m.desc || '', nombre = m.nombre || '';
