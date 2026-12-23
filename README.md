@@ -38,6 +38,11 @@ un punto y guardar el mapa de una ruta para usarla sin cobertura.
   comprueba `api/pase.js`. Al cambiarlo caducan los equipos activados, como mucho en un día.
 - No protege la clave de Google, visible en la página: el tope de gasto se pone en Google Cloud (Cuotas).
 
+### Ficha de los monumentos
+
+Wikipedia (en español o en otra lengua) → datos de Wikidata (tipo, época, autor, estilo, protección…) → OpenStreetMap (horario,
+teléfono, web) → si no hay artículo, los párrafos que lo nombran en el artículo de su pueblo y, si no, la introducción del pueblo.
+
 ### Destinos del mundo
 
 - Botón «Destinos del mundo»: 804 destinos por regiones (624 en España, por comunidades autónomas), buscador y «Sorpréndeme». Es una selección propia, sin puntuaciones.

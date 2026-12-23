@@ -545,3 +545,41 @@ await test('ML4', 'Modo ligero: un solo visor 3D y, si el equipo no puede, fotos
   a.fgsvAFijas('prueba'); eq(a.FGSV.modo, 'fijo', 'pasa a fotos fijas'); eq(a.usaFijas(), true, 'y lo recuerda');
   a.prefs.svTele = 'visor'; eq(a.usaFijas(), false, 'si lo elige el usuario, manda él');
 });
+
+const val = (v, extra = {}) => ({ rank: 'normal', mainsnak: { datavalue: { value: v } }, ...extra });
+const ERMITA = { Q50: { sitelinks: {}, claims: { P31: [val({ id: 'Q1' })], P571: [val({ time: '+1600-00-00T00:00:00Z', precision: 7 })], P1435: [val({ id: 'Q2' })], P131: [val({ id: 'Q3' })],
+  P149: [val({ id: 'Q4' }, { rank: 'deprecated' })], P856: [val('javascript:alert(1)')], P18: [val('Ermita vieja.jpg')] } } };
+const NOMBRES = { Q1: { labels: { es: { value: 'ermita' } } }, Q2: { labels: { es: { value: 'Bien de Interés Cultural' } } }, Q3: { labels: { es: { value: 'Zuheros' } }, sitelinks: { eswiki: { title: 'Zuheros' } } }, Q4: { labels: { es: { value: 'MAL' } } } };
+const fuentes = ({ busca = [], articulos = {}, osm = [] }) => u => { u = decodeURIComponent(String(u));
+  if (u.includes('wikidata.org/w/api')) return resp({ entities: u.includes('props=sitelinks|claims') ? ERMITA : NOMBRES });
+  if (u.includes('overpass')) return resp({ elements: osm });
+  if (u.includes('list=search')) return resp({ query: { search: busca.map(title => ({ title })) } });
+  if (u.includes('es.wikipedia.org')) return resp({ query: { pages: { 1: { extract: articulos[u.split('titles=')[1]] || '' } } } });
+  return red(u); };
+const ERM = { id: 'Q50', nombre: 'Ermita de la Virgen de Rute', lat: 37.5, lon: -4.3 };
+await test('IN1', 'Ficha sin artículo: datos de Wikidata, horario de OpenStreetMap y lo que cuenta el artículo del pueblo', async () => {
+  const { app, a } = abrir(fuentes({ busca: ['Ermita de la Virgen de Rute (Lucena)', 'Zuheros'],
+    articulos: { 'Ermita de la Virgen de Rute (Lucena)': 'La ermita de la Virgen de Rute es una ermita de Lucena, en la provincia de Córdoba, muy conocida en la comarca.',
+      Zuheros: 'Zuheros es un municipio de Córdoba.\n== Historia ==\nFue villa.\n=== Ermita de la Virgen de Rute ===\nSe levantó en el siglo XVI junto al camino y conserva una portada de piedra muy sencilla.' },
+    osm: [{ tags: { name: 'Bar Ermita', opening_hours: '24/7' } }, { tags: { wikidata: 'Q50', opening_hours: 'Sa-Su 10:00-14:00; PH off', website: 'https://zuheros.es' } }] }));
+  const i = await a.infoMonumento(ERM); const d = () => Object.fromEntries(i.datos);
+  eq(d()['Tipo'], 'ermita', 'tipo'); eq(d()['Época'], 'siglo XVI', 'época'); eq(d()['Protección'], 'Bien de Interés Cultural', 'protección'); eq(d()['Estilo'], undefined, 'lo descartado no sale');
+  eq(i.web, '', 'un enlace peligroso no se usa'); assert(/Special:FilePath\/Ermita_vieja\.jpg/.test(i.foto), i.foto);
+  await i.mas;
+  eq(d()['Horario'], 'sá-do 10:00-14:00 · festivos cerrado', 'horario'); eq(i.web, 'https://zuheros.es', 'web');
+  eq(i.extra.rotulo, 'En el artículo «Zuheros»', 'el de Zuheros, no el de Lucena'); assert(/portada de piedra/.test(i.extra.texto), i.extra.texto);
+  a.abrirVisita({ ...ERM, desc: '', junto: [] }, 0); await new Promise(r => setTimeout(r, 80));
+  assert(!app.el('visitaDatos').hidden && !app.el('visitaExtra').hidden && !app.el('visitaBuscar').hidden, 'la ficha lo enseña');
+});
+await test('IN2', 'Ficha sin artículo ni menciones: cuenta algo del pueblo; y si falla todo lo demás, quedan los datos', async () => {
+  const { a } = abrir(fuentes({ articulos: { Zuheros: 'Zuheros es un municipio de la provincia de Córdoba.' } }));
+  const i = await a.infoMonumento(ERM); await i.mas; eq(i.extra.rotulo, 'Sobre Zuheros', 'pueblo');
+  const f = fuentes({}), { app, a: b } = abrir(u => /overpass|wikipedia/.test(String(u)) ? resp({}, 500) : f(u));
+  b.abrirVisita({ ...ERM, desc: '', junto: [] }, 0); await new Promise(r => setTimeout(r, 120));
+  assert(/datos registrados/.test(app.el('visitaTexto').textContent), app.el('visitaTexto').textContent); eq(app.el('visitaDatos').hidden, false, 'con datos');
+});
+await test('IN3', 'Fechas y horarios se escriben en español', () => {
+  const { a } = abrir(), f = (time, precision) => a.wdFecha({ time, precision });
+  eq(f('+1248-05-01T00:00:00Z', 11), '1248', 'año'); eq(f('-0050-00-00T00:00:00Z', 9), '50 a. C.', 'a. C.'); eq(f('+1550-00-00T00:00:00Z', 8), 'década de 1550', 'década'); eq(f('+1801-00-00T00:00:00Z', 7), 'siglo XIX', 'siglo');
+  eq(a.horarioOsm('24/7'), 'Siempre abierto', 'siempre');
+});

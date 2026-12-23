@@ -193,7 +193,14 @@ body.foto-grande #visitaCard:not(.grande){bottom:calc(var(--profile-h) + var(--s
 #visitaCard.interior #visitaMini,#visitaCard.interior #visitaDesc{display:none}
 #visitaInfo{overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:10px;font-size:14.5px;line-height:1.5}
 #visitaFoto{width:100%;flex:none;max-height:230px;object-fit:cover;border-radius:7px}
-#visitaTexto{margin:0;white-space:pre-line}
+#visitaTexto,#visitaExtraTxt{margin:0;white-space:pre-line}
+#visitaDatos{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0;font-size:13.5px}
+#visitaDatos[hidden]{display:none}
+#visitaDatos dt{color:var(--muted)}
+#visitaDatos dd{margin:0;min-width:0;overflow-wrap:anywhere}
+#visitaExtraTit{margin:0 0 4px;font:600 14.5px/1.3 var(--body);color:var(--text);text-transform:none;letter-spacing:0}
+#visitaEnlaces{margin:0;display:flex;flex-wrap:wrap;gap:6px 18px}
+#visitaInfo>*{flex:none}
 #visitaInfo a{color:var(--paint)}
 #tourLista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
 #tourLista li{display:flex;align-items:center;gap:8px;min-height:36px;font-size:13.5px}
@@ -773,7 +780,14 @@ body.layout .movable *{pointer-events:none}
     <img id="visitaFoto" alt="" hidden>
     <p id="visitaTexto" aria-live="polite"></p>
     <p class="hint" id="visitaJunto" hidden></p>
-    <p class="hint"><a id="visitaWiki" target="_blank" rel="noopener" hidden>Leer completo en Wikipedia</a> <span id="visitaCred" hidden>· texto CC BY-SA, foto de Wikimedia Commons</span></p>
+    <dl id="visitaDatos" hidden></dl>
+    <div id="visitaExtra" hidden>
+      <h3 id="visitaExtraTit"></h3>
+      <p id="visitaExtraTxt"></p>
+      <a id="visitaExtraUrl" target="_blank" rel="noopener">Leer ese artículo</a>
+    </div>
+    <p id="visitaEnlaces"><a id="visitaWiki" target="_blank" rel="noopener" hidden>Leer completo en Wikipedia</a> <a id="visitaWeb" target="_blank" rel="noopener" hidden>Web oficial</a> <a id="visitaBuscar" target="_blank" rel="noopener" hidden>Buscar en internet</a></p>
+    <p class="hint" id="visitaCred" hidden></p>
   </div>
   <div id="visitaInterior" hidden>
     <iframe id="visitaIntMarco" title="Interior del monumento" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
@@ -4669,35 +4683,151 @@ map.on('zoomend', nombresVisitas);
 /* Ficha del monumento */
 const FICHA = { v: null, n: 0, int: [], intIdx: 0, cache: new Map() };
 // Artículo de Wikipedia (español y, si no hay, inglés) a partir del identificador de Wikidata
-async function infoMonumento(id) {
-  if (FICHA.cache.has(id)) return FICHA.cache.get(id);
-  const e = await turJson(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${id}&props=sitelinks&sitefilter=eswiki|enwiki&format=json&origin=*`, 15000, 'Wikipedia');
-  const sl = (e.entities && e.entities[id] && e.entities[id].sitelinks) || {};
-  const idioma = sl.eswiki ? 'es' : sl.enwiki ? 'en' : '';
-  let info = { texto: '', foto: '', url: '', idioma };
-  if (idioma) {
-    const titulo = sl[idioma + 'wiki'].title;
-    const j = await turJson(`https://${idioma}.wikipedia.org/w/api.php?action=query&prop=extracts|pageimages&exintro=1&explaintext=1&piprop=thumbnail&pithumbsize=640&redirects=1&format=json&origin=*&titles=${encodeURIComponent(titulo)}`, 15000, 'Wikipedia');
-    const p = Object.values((j.query && j.query.pages) || {})[0] || {};
-    info = { idioma, texto: String(p.extract || '').trim(), foto: p.thumbnail && /^https:/.test(p.thumbnail.source) ? p.thumbnail.source : '',
-      url: `https://${idioma}.wikipedia.org/wiki/${encodeURIComponent(titulo.replace(/ /g, '_'))}` };
+/* De dónde sale la ficha, por orden, para que nunca quede vacía:
+   1. Wikipedia: en español o, si no hay, en otra lengua (primero las que se leen sin traducir)
+   2. Wikidata: tipo, época, autor, estilo, protección… Los monumentos salen de ahí, así que siempre hay algo
+   3. OpenStreetMap: descripción, horario, teléfono y web del propio edificio
+   4. Sin artículo propio: lo que cuente de él el artículo de su pueblo u otro de la zona y, si no, la introducción del pueblo */
+const WIKIS = [['es', 'español'], ['gl', 'gallego'], ['ast', 'asturiano'], ['ca', 'catalán'], ['en', 'inglés'], ['pt', 'portugués'], ['it', 'italiano'], ['fr', 'francés'], ['oc', 'occitano'],
+  ['an', 'aragonés'], ['eu', 'euskera'], ['de', 'alemán'], ['nl', 'neerlandés'], ['pl', 'polaco'], ['ro', 'rumano'], ['sv', 'sueco'], ['cs', 'checo'], ['tr', 'turco'], ['ja', 'japonés'], ['ru', 'ruso'], ['ar', 'árabe'], ['zh', 'chino']];
+const wikiUrl = (l, t) => `https://${l}.wikipedia.org/wiki/${encodeURIComponent(t.replace(/ /g, '_'))}`;
+const enlaceSeguro = u => /^https?:\/\/[^\s"'<>]+$/i.test(u || '') ? u : '';
+const wikiApi = (l, q) => turJson(`https://${l}.wikipedia.org/w/api.php?action=query&format=json&origin=*&` + q, 12000, 'Wikipedia');
+async function wikiIntro(l, titulo) {
+  const j = await wikiApi(l, 'prop=extracts|pageimages&exintro=1&explaintext=1&piprop=thumbnail&pithumbsize=640&redirects=1&titles=' + encodeURIComponent(titulo));
+  const p = Object.values((j.query && j.query.pages) || {})[0] || {};
+  return { texto: String(p.extract || '').trim(), foto: p.thumbnail && /^https:/.test(p.thumbnail.source) ? p.thumbnail.source : '' };
+}
+const wdEntidades = (ids, extra) => turJson(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${ids.join('|')}&${extra}&format=json&origin=*`, 15000, 'Wikidata').then(j => j.entities || {});
+// Valores de una propiedad: los preferidos si los hay, y nunca los descartados
+function wdValores(claims, p) {
+  const l = ((claims || {})[p] || []).filter(c => c.rank !== 'deprecated' && c.mainsnak && c.mainsnak.datavalue), pref = l.filter(c => c.rank === 'preferred');
+  return (pref.length ? pref : l).map(c => c.mainsnak.datavalue.value);
+}
+const ROMANOS = n => [[10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']].reduce((o, [v, t]) => { while (n >= v) { o += t; n -= v; } return o; }, '');
+function wdFecha(v) {
+  const m = /^([+-])(\d+)-/.exec((v && v.time) || ''); if (!m || !+m[2]) return '';
+  const a = +m[2], ac = m[1] === '-' ? ' a. C.' : '';
+  if (v.precision >= 9) return a + ac;
+  if (v.precision === 8) return 'década de ' + Math.floor(a / 10) * 10 + ac;
+  if (v.precision === 7) return 'siglo ' + ROMANOS(Math.ceil(a / 100)) + ac;
+  if (v.precision === 6) return 'milenio ' + ROMANOS(Math.ceil(a / 1000)) + ac;
+  return '';
+}
+const WD_DATOS = [['Tipo', 'P31', 2], ['Época', 'P571', 2], ['Autor', 'P84', 3], ['Autor', 'P170', 2], ['Estilo', 'P149', 3], ['Protección', 'P1435', 2], ['Dedicado a', 'P825', 1], ['En honor a', 'P547', 1],
+  ['Material', 'P186', 3], ['Altura', 'P2048', 1], ['Uso', 'P366', 2], ['Pertenece a', 'P361', 1], ['Dirección', 'P6375', 1], ['Municipio', 'P131', 1]];
+async function wdDatos(claims) {
+  const ids = [...new Set(WD_DATOS.flatMap(([, p, n]) => wdValores(claims, p).slice(0, n)).map(v => v && v.id).filter(Boolean))].slice(0, 50);
+  const ent = ids.length ? await wdEntidades(ids, 'props=labels|sitelinks&languages=es|en&sitefilter=eswiki').catch(() => ({})) : {};
+  const nombre = id => { const l = (ent[id] && ent[id].labels) || {}; return (l.es || l.en || {}).value || ''; };
+  const datos = [];
+  for (const [rot, p, n] of WD_DATOS) {
+    const t = wdValores(claims, p).slice(0, n).map(v => typeof v === 'string' ? v : v.id ? nombre(v.id) : v.time ? wdFecha(v)
+      : v.amount ? (/Q11573$/.test(v.unit || '') ? (+v.amount).toLocaleString('es-ES') + ' m' : '') : v.text || '').filter(Boolean);
+    if (t.length && !datos.some(d => d[0] === rot)) datos.push([rot, [...new Set(t)].join(', ')]);
   }
-  FICHA.cache.set(id, info);
+  const mun = (wdValores(claims, 'P131')[0] || {}).id || '', em = ent[mun];
+  return { datos, lugar: nombre(mun), articuloLugar: em && em.sitelinks && em.sitelinks.eswiki ? em.sitelinks.eswiki.title : '' };
+}
+const DIAS_OSM = { Mo: 'lu', Tu: 'ma', We: 'mi', Th: 'ju', Fr: 'vi', Sa: 'sá', Su: 'do', PH: 'festivos', off: 'cerrado', closed: 'cerrado' };
+const horarioOsm = t => t === '24/7' ? 'Siempre abierto' : t.replace(/\b(Mo|Tu|We|Th|Fr|Sa|Su|PH|off|closed)\b/g, x => DIAS_OSM[x]).replace(/;\s*/g, ' · ');
+const palabrasDe = t => sinTildes(t).split(/[^a-z0-9ñ]+/).filter(x => x.length > 3 && !/^(iglesia|ermita|castillo|palacio|torre|santa|santo|nuestra|senora|convento|capilla|casa|plaza|puente|parroquial|parroquia)$/.test(x));
+// El mismo edificio en OpenStreetMap: el que lleva su número de Wikidata o, pegado a él, el que comparte nombre
+async function osmDatos(v) {
+  const q = `[out:json][timeout:8];(nwr["wikidata"="${v.id}"](around:3000,${v.lat},${v.lon});nwr["name"][~"^(historic|tourism|amenity|building|heritage)$"~"."](around:70,${v.lat},${v.lon}););out tags 25;`;
+  const j = await turJson('https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(q), 9000, 'OpenStreetMap');
+  const l = (j.elements || []).map(e => e.tags || {}), mias = palabrasDe(v.nombre);
+  const t = l.find(x => x.wikidata === v.id) || l.find(x => sinTildes(x.name || '') === sinTildes(v.nombre)) || l.find(x => mias.length && mias.every(w => sinTildes(x.name || '').includes(w)));
+  if (!t) return null;
+  const datos = [];
+  if (t.opening_hours) datos.push(['Horario', horarioOsm(t.opening_hours)]);
+  if (t.fee) datos.push(['Entrada', t.charge || (t.fee === 'no' ? 'Gratuita' : t.fee === 'yes' ? 'De pago' : t.fee)]);
+  if (t.phone || t['contact:phone']) datos.push(['Teléfono', t.phone || t['contact:phone']]);
+  if (t.start_date && !/[a-z]/i.test(t.start_date)) datos.push(['Época', t.start_date]);
+  return { datos, texto: t['description:es'] || t.description || t.inscription || '', web: enlaceSeguro(t.website || t['contact:website'] || '') };
+}
+// Párrafos de otros artículos que hablan del monumento. Se exige que salga su nombre y que el artículo sea de su pueblo:
+// iglesias de San Juan hay en todas partes
+async function mencionWiki(nombre, lugar) {
+  if (!lugar || nombre.length < 5) return null;
+  const clave = sinTildes(nombre).replace(/\s*\(.*\)$/, ''), sitio = sinTildes(lugar);
+  const j = await wikiApi('es', 'list=search&srlimit=4&srnamespace=0&srsearch=' + encodeURIComponent(`"${nombre.replace(/["()]/g, ' ').trim()}" "${lugar}"`));
+  for (const h of ((j.query && j.query.search) || []).slice(0, 3)) {
+    const a = await wikiApi('es', 'prop=extracts&explaintext=1&redirects=1&titles=' + encodeURIComponent(h.title));
+    const p = Object.values((a.query && a.query.pages) || {})[0] || {}, todo = String(p.extract || '');
+    if (!sinTildes(h.title + ' ' + todo.slice(0, 600)).includes(sitio)) continue;
+    const partes = todo.split(/\n+/).map(x => x.trim()), ok = [];
+    partes.forEach((x, k) => {
+      if (/^=+.*=+$/.test(x)) { if (sinTildes(x).includes(clave)) for (let m = k + 1; m < partes.length && !/^=/.test(partes[m]) && ok.length < 3; m++) if (partes[m].length > 60) ok.push(partes[m]); }
+      else if (x.length > 60 && sinTildes(x).includes(clave) && ok.length < 3) ok.push(x);
+    });
+    if (ok.length) return { titulo: h.title, texto: [...new Set(ok)].join('\n\n').slice(0, 1800), url: wikiUrl('es', h.title) };
+  }
+  return null;
+}
+const primerasFrases = (t, max) => { if (t.length <= max) return t; const c = t.slice(0, max), k = c.lastIndexOf('. '); return k > max / 3 ? c.slice(0, k + 1) : c + '…'; };
+// Devuelve enseguida lo principal; info.mas es la promesa del resto (OpenStreetMap y otros artículos), que se añade a la ficha
+async function infoMonumento(v) {
+  if (FICHA.cache.has(v.id)) return FICHA.cache.get(v.id);
+  const e = (await wdEntidades([v.id], 'props=sitelinks|claims'))[v.id] || {}, sl = e.sitelinks || {}, claims = e.claims || {};
+  const lg = WIKIS.find(([l]) => sl[l + 'wiki']);
+  const info = { idioma: lg ? lg[0] : '', lengua: lg ? lg[1] : '', texto: '', foto: '', url: '', datos: [], extra: null, web: '', fuentes: ['Wikidata'] };
+  const [art, wd] = await Promise.all([lg ? wikiIntro(lg[0], sl[lg[0] + 'wiki'].title) : null, wdDatos(claims)]);
+  if (art) Object.assign(info, art, { url: wikiUrl(lg[0], sl[lg[0] + 'wiki'].title) });
+  info.datos = wd.datos;
+  info.web = enlaceSeguro(wdValores(claims, 'P856')[0]);
+  const im = wdValores(claims, 'P18')[0];
+  if (!info.foto && typeof im === 'string') info.foto = 'https://commons.wikimedia.org/wiki/Special:FilePath/' + encodeURIComponent(im.replace(/ /g, '_')) + '?width=640';
+  const lugar = wd.lugar || (TUR.ciudad && TUR.ciudad.nombre) || S.name.replace(/ turística$/, '');
+  info.mas = (async () => {
+    const pobre = info.texto.length < 200;
+    const [osm, men] = await Promise.all([osmDatos(v).catch(() => null), pobre ? mencionWiki(v.nombre, lugar).catch(() => null) : null]);
+    if (osm) {
+      if (osm.datos.length || osm.texto) info.fuentes.push('OpenStreetMap');
+      for (const d of osm.datos) if (!info.datos.some(x => x[0] === d[0])) info.datos.push(d);
+      if (!info.texto && osm.texto) info.texto = osm.texto;
+      info.web = info.web || osm.web;
+    }
+    if (men && men.url !== info.url) info.extra = { rotulo: `En el artículo «${men.titulo}»`, texto: men.texto, url: men.url };
+    else if (!info.texto && wd.articuloLugar) {
+      const a = await wikiIntro('es', wd.articuloLugar).catch(() => null);
+      if (a && a.texto) info.extra = { rotulo: 'Sobre ' + lugar, texto: primerasFrases(a.texto, 700), url: wikiUrl('es', wd.articuloLugar) };
+    }
+    return info;
+  })();
+  info.buscar = 'https://www.google.com/search?q=' + encodeURIComponent(`${v.nombre} ${lugar} historia`);
+  FICHA.cache.set(v.id, info);
   return info;
 }
-function pintarInfoVisita(info, error) {
+function pintarInfoVisita(info, error, buscando) {
   for (const k of ['visitaMini', 'visitaFoto']) { if (info && info.foto) $(k).src = info.foto; $(k).hidden = !(info && info.foto); }
   $('visitaTexto').textContent = error ? error : !info ? 'Buscando información…'
-    : info.texto ? (info.idioma === 'en' ? 'Solo hay artículo en inglés.\n\n' : '') + info.texto : 'Wikipedia no tiene un artículo sobre este monumento en español ni en inglés.';
-  $('visitaWiki').hidden = $('visitaCred').hidden = !(info && info.url);
+    : info.texto ? (info.idioma && info.idioma !== 'es' && info.url ? `El artículo está en ${info.lengua}.\n\n` : '') + info.texto
+    : info.extra ? 'No tiene artículo propio en Wikipedia. Esto es lo que se sabe:' : buscando ? 'Buscando más información…' : info.datos.length ? 'No tiene artículo propio en Wikipedia. Estos son los datos registrados:' : 'Apenas hay datos publicados de este monumento. Prueba con «Buscar en internet».';
+  const dl = $('visitaDatos'); dl.innerHTML = ''; dl.hidden = !(info && info.datos.length);
+  for (const [a, b] of (info && info.datos) || []) { const t = document.createElement('dt'), d = document.createElement('dd'); t.textContent = a; d.textContent = b; dl.appendChild(t); dl.appendChild(d); }
+  const x = info && info.extra;
+  $('visitaExtra').hidden = !x;
+  if (x) { $('visitaExtraTit').textContent = x.rotulo; $('visitaExtraTxt').textContent = x.texto; $('visitaExtraUrl').href = x.url; }
+  $('visitaWiki').hidden = !(info && info.url);
   if (info && info.url) $('visitaWiki').href = info.url;
+  $('visitaWeb').hidden = !(info && info.web); if (info && info.web) $('visitaWeb').href = info.web;
+  $('visitaBuscar').hidden = !(info && info.buscar); if (info && info.buscar) $('visitaBuscar').href = info.buscar;
+  $('visitaCred').hidden = !info;
+  if (info) $('visitaCred').textContent = 'Fuentes: ' + [...(info.url || x ? ['Wikipedia (CC BY-SA)'] : []), ...info.fuentes, ...(info.foto ? ['foto de Wikimedia Commons'] : [])].join(', ') + '.';
 }
 async function cargarInfoVisita() {
   const v = FICHA.v, n = FICHA.n;
   if (!v) return;
-  if (!v.id) { pintarInfoVisita(null, 'No hay más información guardada de este monumento.'); return; }
+  if (!/^Q\d+$/.test(v.id || '')) { pintarInfoVisita(null, 'No hay más información guardada de este monumento.'); return; }
   pintarInfoVisita(null);
-  try { const info = await infoMonumento(v.id); if (FICHA.n === n) { FICHA.lista = true; pintarInfoVisita(info); } }
+  try {
+    const info = await infoMonumento(v);
+    if (FICHA.n !== n) return;
+    FICHA.lista = true; pintarInfoVisita(info, '', true);
+    await info.mas;
+    if (FICHA.n === n) pintarInfoVisita(info);
+  }
   catch (e) { if (FICHA.n === n) pintarInfoVisita(null, e.message); }
 }
 function desplegarVisita(on) {
@@ -4766,7 +4896,7 @@ function abrirVisita(v, i, parada = false) {
   cargarInfoVisita();
   // La ficha del siguiente se deja preparada, para que su foto salga al momento
   const sig = S.visitas[i + (PLAY.speed < 0 ? -1 : 1)];
-  if (parada && sig && /^Q\d+$/.test(sig.id || '')) infoMonumento(sig.id).then(x => { if (x.foto) new Image().src = x.foto; }).catch(() => {});
+  if (parada && sig && /^Q\d+$/.test(sig.id || '')) infoMonumento(sig).then(x => { if (x.foto) new Image().src = x.foto; }).catch(() => {});
 }
 function cerrarVisita() { document.body.classList.remove('con-visita'); if (document.body.classList.contains('foto-grande')) MOVABLE.forEach(m => { if (m.key === 'player') placeMovable(m); }); verInterior(false); FICHA.v = null; FICHA.n++; $('visitaCard').hidden = true; }
 $('visitaCerrar').addEventListener('click', cerrarVisita);
@@ -7165,6 +7295,15 @@ function mandoTecla(e) {
   }
   if (k === 'Enter') { if (e.repeat) parar(); else if (el && el !== document.body && el.tagName !== 'IFRAME') { if (mandoPulsar(el)) parar(); } else { parar(); mandoInicio(); } return; }
   if (el && el.type === 'range' && /Left|Right/.test(k)) { parar(); mandoAjustar(el, k === 'ArrowRight' ? 1 : -1); return; }
+  // En la ficha desplegada, ▲ ▼ recorren el texto; al llegar al final, ▼ pasa a los enlaces
+  const caja = $('visitaInfo');
+  if (/Up|Down/.test(k) && !caja.hidden && !$('visitaCard').hidden && $('visitaCard').contains(el)) {
+    const baja = k === 'ArrowDown', fin = caja.scrollTop + caja.clientHeight >= caja.scrollHeight - 4;
+    if (!caja.contains(el) ? (baja ? !fin : caja.scrollTop > 0) : !baja && caja.scrollTop > 0) {
+      parar(); if (caja.contains(el)) mandoFoco($('visitaMas')); caja.scrollTop += baja ? 130 : -130; return;
+    }
+    if (baja && !caja.contains(el)) { const x = [...caja.querySelectorAll('#visitaEnlaces a')].find(mandoVisible); if (x) { parar(); mandoFoco(x); return; } }
+  }
   parar(); mandoMover(k);
 }
 document.addEventListener('keydown', mandoTecla, true);
