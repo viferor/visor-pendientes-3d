@@ -339,6 +339,7 @@ body.playing #panel h1{display:none}
 #live{position:absolute;right:12px;top:calc(12px + var(--safe-area-inset-top, env(safe-area-inset-top,0px)) + 150px);z-index:3;
   display:grid;grid-template-columns:repeat(2, auto);gap:8px 16px;padding:10px 14px;background:var(--panel);
   backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:10px;font-variant-numeric:tabular-nums}
+body.sin-datos #live{display:none}
 #live b{display:block;font:700 22px/1 var(--display)}
 #live small{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-top:2px}
 @media (max-width:640px){
@@ -350,7 +351,7 @@ body.playing #panel h1{display:none}
 
 /* Transparencia de los cuadros durante la reproducción */
 :root{--play-alpha:.86}
-body.playing #player, body.playing #live, body.playing #panel{background:rgba(13,18,16,var(--play-alpha));
+body.playing #player, body.playing #live, body.playing #panel:not(.plegado){background:rgba(13,18,16,var(--play-alpha));
   border-color:rgba(238,243,238,calc(var(--play-alpha) * .16 + .04))}
 body.playing.see-through #player, body.playing.see-through #live, body.playing.see-through #panel{backdrop-filter:none;-webkit-backdrop-filter:none}
 body.playing.see-through #live b, body.playing.see-through #live small, body.playing.see-through #player .sp-end,
@@ -589,6 +590,7 @@ body.layout .movable *{pointer-events:none}
         </div>
         <label class="check"><input type="checkbox" id="showProfile" checked> Mostrar perfil de altitud</label>
         <label class="check"><input type="checkbox" id="showPlayerChk" checked> Mostrar el reproductor del track</label>
+        <label class="check"><input type="checkbox" id="showLive" checked> Mostrar km, pendiente y altitud al reproducir</label>
         <div class="stack" id="copiaAjustes">
           <p class="hint"><b>Copia de seguridad de los ajustes</b> (capas, colocación de los controles, token de Mapillary,
           clave de Google…), para pasarlos a otro dispositivo o recuperarlos tras reinstalar. El archivo lleva el token y
@@ -3919,6 +3921,10 @@ function setReproductorVisible(v) {
 $('playerCerrar').addEventListener('click', () => setReproductorVisible(false));
 $('showPlayerChk').addEventListener('change', e => setReproductorVisible(e.target.checked));
 $('showPlayerChk').checked = prefs.player !== false;
+// Recuadro con el km, la pendiente y la altitud durante la reproducción
+function aplicarDatos() { $('showLive').checked = prefs.live !== false; document.body.classList.toggle('sin-datos', prefs.live === false); }
+$('showLive').addEventListener('change', e => { prefs.live = e.target.checked; savePrefs(); aplicarDatos(); });
+aplicarDatos();
 // Deslizador de velocidad: centro = 1x real; a la derecha, hasta 60x; a la izquierda, marcha atrás
 // hasta 60x. Los extremos del deslizador pasan a 90x y 120x, y los botones de al lado los fijan
 // directamente (con PLAY.speed fijo, el deslizador no manda hasta que se vuelve a tocar).

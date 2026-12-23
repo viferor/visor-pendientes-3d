@@ -466,3 +466,11 @@ await test('ML3', 'Foto fija en la tele: dos contiguas que cubren toda la vista,
   assert(q.w / 2 / Math.tan(q.fov / 2 * Math.PI / 180) > 2 * antes, 'más del doble de detalle');
   eq(a.repartoFijas(300, 225, false).fotos.length, 1, 'en pequeño basta una');
 });
+await test('DT1', 'El recuadro de km, pendiente y altitud se quita y se pone según el ajuste guardado', () => {
+  const { app, a } = abrir(), chk = app.el('showLive'), cl = app.sandbox.document.body.classList;
+  assert(chk.checked && !cl.contains('sin-datos'), 'de serie se ve');
+  a.prefs.live = false; a.aplicarDatos();
+  assert(cl.contains('sin-datos') && !chk.checked, 'se quita');
+  a.prefs.live = true; a.aplicarDatos();
+  assert(!cl.contains('sin-datos') && chk.checked, 'se vuelve a poner');
+});
