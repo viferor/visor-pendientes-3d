@@ -397,11 +397,11 @@ await test('ML1', 'Modo ligero: Street View en foto fija, se gira con los botone
     const [lat, lng] = /location=([-\d.]+),([-\d.]+)/.exec(u).slice(1).map(Number); return resp({ status: 'OK', pano_id: 'P' + lat, copyright: '© Google', location: { lat, lng } }); });
   a.LIGERO.on = true; a.prefs.ovGsv = true; const antes = (a.gastoFijas(0), a.FIJAS.n);
   await a.mostrarFotosTrack(10);
-  const v = app.el('fotoFija');
+  const v = app.el('fotoFija_0');
   assert(/maps\/api\/streetview\?size=640x480&pano=P37\.\d+&heading=0&pitch=0&fov=90/.test(v.src), v.src);
   v.onload(); near(a.FLECHA.rumbo, 0, 1, 'flecha');
   a.fgsvGirar(45);
-  const v2 = app.el('fotoFija2'); assert(/heading=45/.test(v2.src), v2.src);
+  const v2 = app.el('fotoFija2_0'); assert(/heading=45/.test(v2.src), v2.src);
   v2.onload(); near(a.FLECHA.rumbo, 45, 1, 'la flecha gira');
   eq(a.FIJAS.n - antes, 2, 'dos fotos contadas');
   a.FIJAS.n = 5000;
@@ -434,7 +434,7 @@ await test('CP1', 'Sin el código personal no se usa nada que Google cobre, ni e
   eq(await a.sesionMapTiles('clave12345'), null, 'sin teselas de cobertura'); eq(await a.servicioSV(), null, 'sin servicio');
   let no = false; await a.cargarMapsJs('k').catch(() => { no = true; }); assert(no, 'no carga Maps JavaScript');
   assert(!pedidas.some(u => /tile\.googleapis|api\/js|streetview\?/.test(u)), 'nada de pago: ' + pedidas.filter(u => /google/.test(u)).slice(0, 3));
-  assert(!/streetview\?size/.test(app.el('fotoFija').src || ''), 'sin foto fija');
+  assert(!/streetview\?size/.test(app.el('fotoFija_0').src || ''), 'sin foto fija');
   a.prefs.gKey = 'propia'; eq(a.dePago(), true, 'con clave propia, cada uno paga lo suyo');
 });
 await test('CP2', 'El servidor solo da el pase con el código correcto', async () => {
@@ -449,4 +449,20 @@ await test('CP2', 'El servidor solo da el pase con el código correcto', async (
   eq((await pide({ pase: ok.j.pase })).c, 200, 'el pase sigue valiendo');
   process.env.CODIGO_PERSONAL = 'otro-codigo-nuevo'; eq((await pide({ pase: ok.j.pase })).c, 401, 'al cambiar el código caduca');
   if (antes == null) delete process.env.CODIGO_PERSONAL; else process.env.CODIGO_PERSONAL = antes;
+});
+
+await test('ML3', 'Foto fija en la tele: dos contiguas que cubren toda la vista, con más detalle y sin pasar de 640', () => {
+  const { a } = abrir();
+  const R = a.repartoFijas(942, 405, true); eq(R.fotos.length, 2, 'dos fotos');
+  for (const q of R.fotos) {
+    assert(q.w <= 640 && q.h <= 640, q.w + 'x' + q.h);
+    const mx = Math.tan(q.fov / 2 * Math.PI / 180), my = mx * q.h / q.w, g = q.g * Math.PI / 180;
+    for (let x = 0; x <= 1.0001; x += 0.05) {       // cada punto del borde de su mitad cae dentro de la foto
+      const X = Math.sign(q.g) * x * R.W, z = Math.cos(g) + X * Math.sin(g), px = (X * Math.cos(g) - Math.sin(g)) / z, py = R.H / z;
+      assert(Math.abs(px) <= mx + 1e-9 && py <= my + 1e-9, 'hueco en x=' + x.toFixed(2));
+    }
+  }
+  const q = R.fotos[0], antes = 320 / Math.tan(57 * Math.PI / 180);      // una sola de 640 px con 114°, como en la v71
+  assert(q.w / 2 / Math.tan(q.fov / 2 * Math.PI / 180) > 2 * antes, 'más del doble de detalle');
+  eq(a.repartoFijas(300, 225, false).fotos.length, 1, 'en pequeño basta una');
 });

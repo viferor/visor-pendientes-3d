@@ -44,7 +44,8 @@ un punto y guardar el mapa de una ruta para usarla sin cobertura.
   memoria o menos, o si el equipo pierde WebGL dos veces en diez minutos.
 - Mapa plano sin relieve, edificios 3D ni capas de cobertura, con 40 teselas en memoria en vez de 1.500; reproducción a
   unos 10 fotogramas por segundo y con la imagen en grande.
-- Street View en foto fija (Street View Static API, 10.000 al mes gratis): tope de 5.000 al mes por equipo y después el
+- Street View en foto fija, dos contiguas por vista en pantallas apaisadas porque Google no da más de 640×640 (Street View
+  Static API, 10.000 al mes gratis): tope de 5.000 al mes por equipo y después el
   visor incrustado, sin coste.
 
 ### Fotos de la zona (Wikimedia Commons)
