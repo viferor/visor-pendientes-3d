@@ -33,7 +33,8 @@ un punto y guardar el mapa de una ruta para usarla sin cobertura.
 ### Fotos de la zona (Wikimedia Commons)
 
 - Capa de puntos naranjas con las fotos libres que tienen coordenadas (cumbres, miradores, senderos, monumentos), sin
-  clave ni coste. Se piden al mover el mapa, desde zoom 10, hasta 10 km alrededor y 500 por consulta; juntas se agrupan.
+  clave ni coste. Se piden al mover el mapa, desde zoom 10, hasta 10 km alrededor y 500 por consulta; juntas se agrupan,
+  y al tocar el número se abren en abanico con miniaturas (hasta 36; si son más, el mapa se acerca hasta que se separan).
 - Tocar un punto abre su foto con título, autor y licencia. No se mezclan con Street View durante la reproducción.
 
 ### Ruta turística

@@ -163,7 +163,7 @@ function appConTrack(fetchImpl, conGoogle = true) {
   a.S.sel = 10;
   return { app, a, g };
 }
-const espera = ms => new Promise(r => setTimeout(r, ms));
+const espera = ms => new Promise(r => setTimeout(r, ms * 4));
 let nPano = 0;
 const metaOK = () => resp({ status: 'OK', pano_id: 'P' + (++nPano), location: { lat: P0.lat, lng: P0.lng } });
 
@@ -481,4 +481,24 @@ await test('WM1', 'Wikimedia: pinta los puntos de la zona, no repite la consulta
   assert(/^Vereda do Areeiro 360 · Ana · CC BY-SA 4\.0 · /.test(m), m);
   app.mapStub.queryRenderedFeatures = () => [];
   eq(a.tocarPuntoWm([100, 100]), false, 'fuera de los puntos sigue el toque normal');
+});
+
+await test('WM2', 'Wikimedia: al tocar el número de un grupo se abre en abanico para elegir; si no caben, se acerca hasta que se parte', async () => {
+  const app = loadApp({ fetchImpl: () => resp({ query: { pages: {} } }) }), a = app.api(), m = app.mapStub;
+  await arrancada(a);
+  a.prefs.ovWm = true; m.addLayer({ id: 'wm-pt' }); m.project = () => ({ x: 100, y: 100 });
+  const hojas = n => Array.from({ length: n }, (_, i) => ({ geometry: { coordinates: [-3, 37] }, properties: { id: i, t: 'f' + i } }));
+  m.getSource = () => ({ getClusterLeaves: async (id, n) => hojas(Math.min(n, 9)), getClusterExpansionZoom: async () => 15, setData() {} });
+  const grupo = n => { m.queryRenderedFeatures = () => [{ geometry: { coordinates: [-3, 37] }, properties: { cluster_id: 1, point_count: n } }]; };
+  grupo(9); m._easeTo = [];
+  eq(a.tocarPuntoWm([100, 100]), true, 'toque'); await espera(20);
+  assert(a.ABANICO.m, 'abierto');
+  m.queryRenderedFeatures = () => [];
+  eq(a.tocarPuntoWm([5, 5]), true, 'tocar fuera solo cierra'); eq(a.ABANICO.m, null, 'cerrado');
+  grupo(200); m._easeTo = []; a.tocarPuntoWm([100, 100]); await espera(20);
+  near(m._easeTo[0].zoom, 15.3, 0.01, 'se acerca a donde se parte');
+  const h = a.huecosAbanico(36);
+  eq(h.length, 36, 'sitios');
+  assert(h.every((p, i) => h.every((q, k) => k === i || Math.hypot(p[0] - q[0], p[1] - q[1]) >= 44)), 'sin pisarse');
+  assert(Math.max(...h.map(p => Math.abs(p[0]))) < 170, 'cabe en un móvil');
 });

@@ -143,6 +143,13 @@ input[type=range]{accent-color:var(--paint)}
 .punto-foto{width:14px;height:14px;border-radius:50%;background:#3fa9f5;border:3px solid #fff;box-shadow:0 1px 6px rgba(0,0,0,.6)}
 /* Hacia dónde mira la imagen de Street View; no recibe toques, que son para el mapa */
 .flecha-vista{width:84px;height:84px;pointer-events:none;filter:drop-shadow(0 1px 3px rgba(0,0,0,.7))}
+/* Grupo de fotos abierto en abanico */
+.abanico{width:0;height:0;z-index:6}
+.abanico button{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;padding:0;border:2px solid #fff;border-radius:50%;background:#ff8a1f;overflow:hidden;
+  cursor:pointer;box-shadow:0 1px 6px rgba(0,0,0,.6);touch-action:manipulation}
+.abanico button img{width:100%;height:100%;object-fit:cover;display:block}
+.abanico button.on{border-color:var(--paint);box-shadow:0 0 0 3px var(--paint)}
+.abanico .cierre{width:34px;height:34px;margin:-17px 0 0 -17px;background:rgba(13,18,16,.92);color:#fff;font:22px/1 var(--body)}
 .punto-track{width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid #111;box-shadow:0 1px 6px rgba(0,0,0,.6)}
 
 /* Etiquetas de pendiente */
@@ -1739,17 +1746,81 @@ async function cargarPuntosWm() {
   if (n === WM.n || l.length) map.getSource('wm').setData({ type: 'FeatureCollection', features: [...WM.pts.values()] });
 }
 map.on('moveend', () => { if (!prefs.ovWm) return; clearTimeout(WM.t); WM.t = setTimeout(cargarPuntosWm, 500); });
-// Toque sobre un punto naranja: abre esa foto; sobre un grupo, se acerca. true si había algo
+// Toque sobre un punto naranja: abre esa foto; sobre un número (o varias fotos en el mismo sitio), se abre en abanico con
+// miniaturas para elegir. Con más de las que caben, el mapa se acerca hasta donde el grupo se parte. true si había algo.
+const ABANICO = { m: null, max: 36, n: 0 };
 function tocarPuntoWm(px) {
   if (!prefs.ovWm || !map.getLayer('wm-pt')) return false;
-  const l = map.queryRenderedFeatures([[px[0] - 12, px[1] - 12], [px[0] + 12, px[1] + 12]], { layers: ['wm-pt', 'wm-grupo'] });
-  if (!l.length) return false;
-  const a = l.map(f => { const q = map.project(f.geometry.coordinates); return { f, d: Math.hypot(q.x - px[0], q.y - px[1]) }; }).sort((x, y) => x.d - y.d)[0].f, [lng, lat] = a.geometry.coordinates;
-  if (a.properties.point_count) { map.easeTo({ center: [lng, lat], zoom: Math.min(18, map.getZoom() + 2.2), duration: 600 }); return true; }
-  if (PUNTO_FOTO) PUNTO_FOTO.setLngLat([lng, lat]).addTo(map);
-  mostrarFotos({ lng, lat }, map.getBearing(), { elegida: a.properties.id });
+  const l = map.queryRenderedFeatures([[px[0] - 14, px[1] - 14], [px[0] + 14, px[1] + 14]], { layers: ['wm-pt', 'wm-grupo'] });
+  if (!l.length) { const habia = !!ABANICO.m; cerrarAbanico(); return habia; }     // tocar fuera solo cierra el abanico
+  const a = l.map(f => { const q = map.project(f.geometry.coordinates); return { f, d: Math.hypot(q.x - px[0], q.y - px[1]) }; }).sort((x, y) => x.d - y.d)[0].f;
+  if (a.properties.point_count) { abrirGrupoWm(a); return true; }
+  const ids = [...new Set(l.filter(f => !f.properties.point_count).map(f => f.properties.id))];
+  if (ids.length > 1) abrirAbanico(a.geometry.coordinates, ids.map(id => WM.pts.get(id)).filter(Boolean));
+  else { cerrarAbanico(); verFotoWm(a.geometry.coordinates, a.properties.id); }
   return true;
 }
+function verFotoWm([lng, lat], id) {
+  if (PUNTO_FOTO) PUNTO_FOTO.setLngLat([lng, lat]).addTo(map);
+  mostrarFotos({ lng, lat }, map.getBearing(), { elegida: id });
+}
+async function abrirGrupoWm(f) {
+  const src = map.getSource('wm'), id = f.properties.cluster_id, total = f.properties.point_count, centro = f.geometry.coordinates;
+  try {
+    if (total > ABANICO.max) {
+      const z = await src.getClusterExpansionZoom(id);
+      if (z <= 16 && z > map.getZoom()) { cerrarAbanico(); map.easeTo({ center: centro, zoom: z + 0.3, duration: 700 }); return; }
+    }
+    abrirAbanico(centro, await src.getClusterLeaves(id, ABANICO.max, 0), total);
+  } catch (e) { log('error', 'fotos', 'grupo de fotos: ' + (e && e.message)); map.easeTo({ center: centro, zoom: map.getZoom() + 2, duration: 600 }); }
+}
+function cerrarAbanico() { ABANICO.n++; if (ABANICO.m) { ABANICO.m.remove(); ABANICO.m = null; } }
+// Posiciones en anillos alrededor del centro, con sitio para el dedo
+function huecosAbanico(n) {
+  const out = [];
+  for (let r = n > 6 ? 56 : 46; out.length < n; r += 50) {
+    const caben = Math.min(n - out.length, Math.floor(2 * Math.PI * r / 50));
+    for (let k = 0; k < caben; k++) { const a = -Math.PI / 2 + k * 2 * Math.PI / caben; out.push([Math.round(r * Math.cos(a)), Math.round(r * Math.sin(a))]); }
+  }
+  return out;
+}
+async function abrirAbanico(centro, fotos, total = fotos.length) {
+  cerrarAbanico();
+  if (!fotos.length) return;
+  const n = ABANICO.n, caja = document.createElement('div'), sitios = huecosAbanico(fotos.length), botones = new Map();
+  caja.className = 'abanico';
+  const cierre = document.createElement('button');
+  cierre.type = 'button'; cierre.className = 'cierre'; cierre.textContent = '×'; cierre.setAttribute('aria-label', 'Cerrar el grupo de fotos');
+  cierre.addEventListener('click', e => { e.stopPropagation(); cerrarAbanico(); });
+  caja.appendChild(cierre);
+  fotos.forEach((f, i) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.title = f.properties.t; b.setAttribute('aria-label', 'Ver la foto ' + f.properties.t);
+    b.style.left = sitios[i][0] + 'px'; b.style.top = sitios[i][1] + 'px';
+    b.addEventListener('click', e => {
+      e.stopPropagation();
+      for (const x of botones.values()) x.classList.toggle('on', x === b);
+      verFotoWm(f.geometry.coordinates, f.properties.id);
+    });
+    botones.set(String(f.properties.id), b); caja.appendChild(b);
+  });
+  for (const ev of ['pointerdown', 'pointerup', 'touchstart', 'mousedown', 'dblclick']) caja.addEventListener(ev, e => e.stopPropagation());
+  ABANICO.m = new maplibregl.Marker({ element: caja, anchor: 'center', opacityWhenCovered: '1' }).setLngLat(centro).addTo(map);
+  // Si el abanico no cabe donde está, se centra
+  const q = map.project(centro), w = map.getContainer(), r = Math.max(...sitios.map(x => Math.hypot(x[0], x[1]))) + 30;
+  if (q.x < r || q.y < r || q.x > w.clientWidth - r || q.y > w.clientHeight * 0.75 - r) map.easeTo({ center: centro, duration: 400 });
+  if (total > fotos.length) setStatus(`Se ven ${fotos.length} de ${total} fotos. Acércate para ver el resto.`);
+  try {
+    const j = await turJson(`${WM_API}&prop=imageinfo&iiprop=url&iiurlwidth=120&pageids=${[...botones.keys()].join('|')}`, 20000, 'Wikimedia Commons');
+    if (n !== ABANICO.n) return;
+    for (const [id, b] of botones) {
+      const p = j.query && j.query.pages && j.query.pages[id], u = p && p.imageinfo && p.imageinfo[0] && p.imageinfo[0].thumburl;
+      if (!u) continue;
+      const img = document.createElement('img'); img.alt = ''; img.src = u; b.appendChild(img);
+    }
+  } catch (e) {}      // sin miniaturas siguen los puntos naranjas, que también se pueden tocar
+}
+map.on('zoomstart', e => { if (e.originalEvent) cerrarAbanico(); });
 // Fotos a menos de `radio` metros, de la más cercana a la más lejana. Si una fuente falla, se usan las demás.
 async function fotosCerca(ll, radio = 50, alLlegarGoogle = null) {
   const tareas = [];
@@ -2169,6 +2240,7 @@ async function applyFotoLayers() {
       paint: { 'circle-radius': 7, 'circle-color': '#ff8a1f', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
   }
   const vis = (on, ids) => ids.forEach(id => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'));
+  if (!prefs.ovWm) cerrarAbanico();
   vis(prefs.ovWm, ['wm-grupo', 'wm-num', 'wm-pt']);
   cargarPuntosWm();
   vis(prefs.ovPano, ['pano-seq', 'pano-pic']);
@@ -3488,6 +3560,7 @@ function startPlay() {
   fgsvDeFrente();       // la reproducción empieza mirando hacia donde va la ruta
   { const q = S.pts[idxAtAxis(PLAY.x)]; PLAY.pos = { lon: q.lon, lat: q.lat }; }
   PLAY.alturaOk = false;
+  cerrarAbanico();
   // Si la pausa llegó con la cámara levantada por el terreno, se conserva la inclinación que había elegido el usuario
   if (PLAY.inc == null || Math.abs(map.getPitch() - PLAY.incFin) > 1) PLAY.inc = map.getPitch();
   { const z = map.getZoom(); PLAY.zoomObj = S.visitas.length && (z < 15 || z > 18.5) ? zoomCalle() : null; }
