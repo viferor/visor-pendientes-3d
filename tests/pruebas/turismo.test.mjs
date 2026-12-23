@@ -418,3 +418,35 @@ await test('ML2', 'Modo ligero: reproduce a pocos fotogramas, con la imagen en g
   a.playFrame(1100); eq(saltos.length, 1, 'y pinta a los 100 ms'); eq(saltos[0].bearing, 0, 'norte arriba');
   a.pausePlay();
 });
+await test('CP1', 'Sin el código personal no se usa nada que Google cobre, ni en modo ligero', async () => {
+  const pedidas = [], cabeza = [];
+  const app = loadApp({ sinPase: true, fetchImpl: u => { u = String(u); pedidas.push(u); if (!/streetview/.test(u)) return red(u);
+    const [lat, lng] = /location=([-\d.]+),([-\d.]+)/.exec(u).slice(1).map(Number); return resp({ status: 'OK', pano_id: 'P' + lat, copyright: '© Ana', location: { lat, lng } }); } });
+  const a = app.api(); await arrancada(a);
+  await a.loadTrack('P', Array.from({ length: 60 }, (_, i) => ({ lat: 37 + i * 0.0002, lon: -3, ele: 10 })), false, '');
+  eq(a.dePago(), false, 'sin permiso');
+  for (const ligero of [false, true]) {
+    a.LIGERO.on = ligero; a.FGSV.modo = ''; a.prefs.ovGsv = true;
+    await a.mostrarFotosTrack(ligero ? 40 : 10);
+    a.fgsvMostrar({ pano: 'X' + ligero, lat: 37, lon: -3 }, 0, false);
+    eq(a.FGSV.modo, 'embed', 'visor incrustado');
+  }
+  eq(await a.sesionMapTiles('clave12345'), null, 'sin teselas de cobertura'); eq(await a.servicioSV(), null, 'sin servicio');
+  let no = false; await a.cargarMapsJs('k').catch(() => { no = true; }); assert(no, 'no carga Maps JavaScript');
+  assert(!pedidas.some(u => /tile\.googleapis|api\/js|streetview\?/.test(u)), 'nada de pago: ' + pedidas.filter(u => /google/.test(u)).slice(0, 3));
+  assert(!/streetview\?size/.test(app.el('fotoFija').src || ''), 'sin foto fija');
+  a.prefs.gKey = 'propia'; eq(a.dePago(), true, 'con clave propia, cada uno paga lo suyo');
+});
+await test('CP2', 'El servidor solo da el pase con el código correcto', async () => {
+  const { createRequire } = await import('node:module'), h = createRequire(import.meta.url)('../../api/pase.js');
+  const pide = async (body, method = 'POST') => { const r = { setHeader() {}, status(c) { r.c = c; return r; }, json(j) { r.j = j; return r; } }; await h({ method, body }, r); return r; };
+  const antes = process.env.CODIGO_PERSONAL;
+  delete process.env.CODIGO_PERSONAL; eq((await pide({ codigo: '' })).c, 503, 'sin configurar no entra nadie');
+  process.env.CODIGO_PERSONAL = 'corto'; eq((await pide({ codigo: 'corto' })).c, 503, 'demasiado corto');
+  process.env.CODIGO_PERSONAL = 'un-codigo-largo';
+  eq((await pide({ codigo: 'otro' })).c, 401, 'incorrecto'); eq((await pide(null)).c, 401, 'vacío'); eq((await pide({}, 'GET')).c, 405, 'GET');
+  const ok = await pide({ codigo: ' un-codigo-largo ' }); eq(ok.c, 200, 'correcto');
+  eq((await pide({ pase: ok.j.pase })).c, 200, 'el pase sigue valiendo');
+  process.env.CODIGO_PERSONAL = 'otro-codigo-nuevo'; eq((await pide({ pase: ok.j.pase })).c, 401, 'al cambiar el código caduca');
+  if (antes == null) delete process.env.CODIGO_PERSONAL; else process.env.CODIGO_PERSONAL = antes;
+});

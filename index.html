@@ -237,7 +237,7 @@ body.freehand #map .maplibregl-canvas-container, body.freehand #map canvas{touch
   backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:10px}
 #fotoCard img.fpano{object-fit:cover}
 #fotoCard .giro{display:none}
-body.ligero.foto-grande #fotoCard.google .giro{display:block;flex:none;min-width:44px}
+body.ligero.foto-grande #fotoCard.google.fijo .giro{display:block;flex:none;min-width:44px}
 /* Modo ligero: fuera lo que más cuesta de pintar */
 body.ligero *{backdrop-filter:none !important;-webkit-backdrop-filter:none !important;filter:none !important;text-shadow:none}
 body.ligero .visita b,body.ligero .btn{box-shadow:none}
@@ -252,6 +252,7 @@ body.ligero .btn:focus-visible,body.ligero button:focus-visible{outline:3px soli
   background:rgba(13,18,16,.8);color:#eef3ee;font-size:13px;white-space:nowrap;pointer-events:none}
 #fotoCard.google{width:min(380px, calc(100% - 24px))}
 #gKey{width:100%;font-size:12.5px}
+#codigoPersonal{width:100%;box-sizing:border-box;padding:8px 10px;font:14px var(--body);color:var(--text);background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:7px}
 /* Street View a pantalla completa: toda la zona del mapa, por encima del perfil */
 /* Cubre también lo que hay detrás del perfil (que es semitransparente), para que no se vea el mapa moverse */
 #svFull{position:absolute;left:0;right:0;top:0;bottom:0;z-index:2;background:#000}
@@ -502,12 +503,18 @@ body.layout .movable *{pointer-events:none}
     <details class="settings" id="settings" open>
       <summary>Ajustes</summary>
       <div class="ctl">
-        <label for="rendimiento">Rendimiento</label>
+        <label for="rendimiento" style="font-size:10px;letter-spacing:0">Rendimiento</label>
         <select id="rendimiento">
           <option value="auto">Automático</option>
           <option value="alto">Completo (mapa 3D)</option>
           <option value="ligero">Ligero (TV box)</option>
         </select>
+        <label for="codigoPersonal">Código personal</label>
+        <div class="stack">
+          <input type="password" id="codigoPersonal" autocomplete="off" placeholder="Solo para el propietario">
+          <button class="btn" type="button" id="codigoBtn">Activar</button>
+          <p class="hint" id="codigoInfo"></p>
+        </div>
         <label for="seglen">Tramo</label>
         <select id="seglen">
           <option value="auto">Automático</option>
@@ -2154,7 +2161,9 @@ function fgsvMostrar(f, rumbo, enMarcha) {
   if (url === FGSV.url) return;
   // Reproduciendo, la misma panorámica mirando casi igual no merece otra carga
   if (enMarcha && f.pano && f.pano === FGSV.pano && Math.abs(angleDiff(FGSV.rumbo, rumbo || 0)) < 20) return;
+  if (!FGSV.modo && !dePago()) FGSV.modo = 'embed';
   if (LIGERO.on && !FGSV.modo) FGSV.modo = 'fijo';
+  $('fotoCard').classList.toggle('fijo', FGSV.modo === 'fijo');
   if (FGSV.modo === 'fijo' && !gastoFijas(0)) { log('aviso', 'visor', 'tope mensual de fotos fijas: se usa el visor incrustado'); fgsvVaciar(); FGSV.modo = 'embed'; }
   if (!FGSV.modo) {
     const n0 = ++FGSV.n; FGSV.busy = true; fgsvAviso(true);
@@ -2502,6 +2511,30 @@ applyFotoLayers();
 // 3) Al tocar el track o el perfil, la ficha enseña la panorámica de Google (Maps Embed API, gratis).
 const GKEY_CUIDATE = 'AIzaSyCRUHWhUniocBX1hxOZRxADKTJy7bidV8o';   // clave de Cuídate; restringida en Google a sus webs
 const GMT_SESION = 'visor_gmt_sess_v1';
+// Lo que Google puede cobrar (fotos fijas, visores 3D de Maps JavaScript y teselas de cobertura) es solo para el propietario,
+// con su código personal, o para quien ponga su propia clave. Los demás: metadatos y visor incrustado, gratis sin límite.
+const PASE = { clave: 'pendientes3d.pase', d: null };
+try { const g = JSON.parse(localStorage.getItem(PASE.clave)); if (g && g.pase) PASE.d = g; } catch (e) {}
+const dePago = () => !!PASE.d || !!(prefs.gKey || '').trim();
+function guardarPase(pase) {
+  PASE.d = pase ? { pase, t: Date.now() } : null;
+  try { if (pase) localStorage.setItem(PASE.clave, JSON.stringify(PASE.d)); else { localStorage.removeItem(PASE.clave); localStorage.removeItem(GMT_SESION); } } catch (e) {}
+}
+// Devuelve ok · codigo (no vale) · sin-configurar · red
+async function pedirPase(cuerpo) {
+  try {
+    const r = await fetch('/api/pase', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
+    if (r.ok) { const j = await r.json(); if (!j.pase) return 'red'; guardarPase(j.pase); return 'ok'; }
+    return r.status === 401 ? 'codigo' : r.status === 503 ? 'sin-configurar' : 'red';
+  } catch (e) { return 'red'; }
+}
+// Una vez al día se comprueba que el pase sigue valiendo; sin conexión se mantiene
+async function revisarPase() {
+  if (!PASE.d || Date.now() - PASE.d.t < 86400000) return;
+  const r = await pedirPase({ pase: PASE.d.pase });
+  if (r === 'codigo' || r === 'sin-configurar') { guardarPase(null); log('aviso', 'Google', 'el código personal ya no vale en este equipo'); location.reload(); }
+}
+revisarPase();
 const claveGoogle = () => (prefs.gKey || '').trim() || GKEY_CUIDATE;
 var GSV = { cache: new Map(), gen: 0, muestras: null, denegada: '', resumen: '', avisoTiles: false };
 function urlEmbedStreetView(f, rumbo) {
@@ -2546,6 +2579,7 @@ async function metadatosStreetView(lat, lon, radio = 40, interiores = false) {
 let SV_SERVICIO = null;
 const SV_MIXTO = { fallos: 0 };
 async function servicioSV() {
+  if (!dePago()) return null;
   if (SV_SERVICIO) return SV_SERVICIO;
   try {
     await Promise.race([cargarMapsJs(claveGoogle()), new Promise((_, no) => setTimeout(() => no(new Error('Google Maps tarda')), 6000))]);
@@ -2875,6 +2909,7 @@ async function comprobarStreetViewRuta() {
 }
 // Sesión de Map Tiles API (dura unos días; se guarda para no pedirla cada vez)
 async function sesionMapTiles(clave) {
+  if (!dePago()) return null;
   try {
     const c = JSON.parse(localStorage.getItem(GMT_SESION) || 'null');
     if (c && c.k === clave.slice(-8) && c.s && Number(c.exp) * 1000 > Date.now() + 3600000) return c.s;
@@ -2916,7 +2951,7 @@ async function applyGsv() {
         tiles: [`https://tile.googleapis.com/v1/2dtiles/{z}/{x}/{y}?session=${encodeURIComponent(sesion)}&key=${encodeURIComponent(clave)}`],
         attribution: 'Street View © Google' });
       map.addLayer({ id: 'gsv-tiles', type: 'raster', source: 'gsv', paint: { 'raster-opacity': 0.95 } }, 'gsvRuta');
-    } else if (!GSV.avisoTiles) {
+    } else if (dePago() && !GSV.avisoTiles) {
       GSV.avisoTiles = true;
       setStatus('📷 Para ver en el mapa las calles con Street View, la clave de Google necesita «Map Tiles API». Mientras, la ruta se marca en verde donde hay imágenes.');
     }
@@ -2998,6 +3033,7 @@ const svfFov = z => Math.round(Math.max(10, Math.min(100, 180 / Math.pow(2, z)))
 // Maps JavaScript API, cargada solo al abrir esta vista
 let GM_PROMESA = null;
 function cargarMapsJs(clave) {
+  if (!dePago()) return Promise.reject(new Error('reservado al propietario'));
   if (window.google && google.maps && google.maps.StreetViewPanorama) return Promise.resolve();
   if (GM_PROMESA) return GM_PROMESA;
   GM_PROMESA = new Promise((res, rej) => {
@@ -3198,7 +3234,7 @@ async function svfAbrir() {
       await cargarMapsJs(claveGoogle());
       if (!SVF.on) return;
       if (!SVF.modo) { SVF.modo = 'js'; svfCrearVisores(); }
-    } catch (e) { if (!SVF.modo) svfAModoEmbed(e.message); }
+    } catch (e) { if (!SVF.modo) svfAModoEmbed(dePago() ? e.message : ''); }
   }
   if (!SVF.on) return;
   const i = PLAY.on ? idxAtAxis(PLAY.x) : (S.sel != null ? S.sel : idxAtAxis(PLAY.x || 0));
@@ -5159,6 +5195,22 @@ $('rendimiento').addEventListener('change', e => {
   if (prefs.rendimiento !== 'ligero') prefs.ligeroAuto = false;
   savePrefs(); guardarLog(); setStatus('Cambiando de modo…');
   setTimeout(() => location.reload(), 400);
+});
+function pintarCodigo() {
+  $('codigoPersonal').hidden = !!PASE.d;
+  $('codigoBtn').textContent = PASE.d ? 'Quitar de este equipo' : 'Activar';
+  $('codigoInfo').textContent = PASE.d ? 'Activado: visor 3D y fotos fijas de Street View.' : 'Sin código, Street View se ve en el visor incrustado de Google.';
+}
+pintarCodigo();
+$('codigoBtn').addEventListener('click', async () => {
+  if (PASE.d) { guardarPase(null); setTimeout(() => location.reload(), 300); return; }
+  const codigo = $('codigoPersonal').value.trim();
+  if (!codigo) return;
+  $('codigoBtn').disabled = true; $('codigoInfo').textContent = 'Comprobando…';
+  const r = await pedirPase({ codigo });
+  $('codigoBtn').disabled = false;
+  if (r === 'ok') { $('codigoPersonal').value = ''; pintarCodigo(); setTimeout(() => location.reload(), 800); return; }
+  $('codigoInfo').textContent = r === 'codigo' ? 'Ese código no es correcto.' : r === 'sin-configurar' ? 'Falta poner el código en Vercel (CODIGO_PERSONAL, 10 caracteres o más) y volver a publicar.' : 'No se ha podido comprobar. Revisa la conexión.';
 });
 $('ajustesRestaurar').addEventListener('click', () => { $('ajustesArchivo').value = ''; $('ajustesArchivo').click(); });
 $('ajustesArchivo').addEventListener('change', async e => {

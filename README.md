@@ -30,6 +30,14 @@ un punto y guardar el mapa de una ruta para usarla sin cobertura.
 - Dibujo a mano alzada arrastrando el dedo (con dos dedos se mueve el mapa).
 - Exportación a GPX y uso de la hoja de compartir del móvil.
 
+### Lo que Google puede cobrar, solo para el propietario
+
+- Fotos fijas, visores 3D (Maps JavaScript) y teselas de cobertura piden un código personal (Ajustes → Código personal), una
+  vez por equipo. Sin él se usan los metadatos y el visor incrustado, gratis. Quien ponga su propia clave paga lo suyo.
+- El código está en Vercel, variable `CODIGO_PERSONAL` (10 caracteres o más; tras ponerla hay que volver a publicar), y lo
+  comprueba `api/pase.js`. Al cambiarlo caducan los equipos activados, como mucho en un día.
+- No protege la clave de Google, visible en la página: el tope de gasto se pone en Google Cloud (Cuotas).
+
 ### Modo ligero (TV box)
 
 - Ajustes → Rendimiento: automático, completo o ligero. En automático se activa en televisores y TV box, con 2 GB de

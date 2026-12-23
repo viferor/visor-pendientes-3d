@@ -315,7 +315,7 @@ export function slice(source, from, to) {
 
 /* ---------------- Carga de index.html ---------------- */
 
-export function loadApp({ fetchImpl, imageMode, AndroidGpx } = {}) {
+export function loadApp({ fetchImpl, imageMode, AndroidGpx, sinPase } = {}) {
   const html = fs.readFileSync(path.join(REPO, 'index.html'), 'utf8');
   const src = extractScript(html);
   const doc = parseHTML(html);
@@ -337,6 +337,7 @@ export function loadApp({ fetchImpl, imageMode, AndroidGpx } = {}) {
   byId.get('playSpeed').value = '0';
 
   const localStorage = makeLocalStorage();
+  if (!sinPase) localStorage.setItem('pendientes3d.pase', JSON.stringify({ pase: 'prueba', t: Date.now() }));   // como el propietario
   const caches = makeCacheStorage();
   const indexedDB = makeIndexedDB();
   // getImageData sintético con el terreno del patrón de prueba (ver auditoria/pruebas.mjs, D4)
@@ -498,7 +499,7 @@ export function loadApp({ fetchImpl, imageMode, AndroidGpx } = {}) {
   speedFromSlider, fijarVelocidad, catastroLinea, limpiarCatastro, interpretarReferencia, muestrasCatastro,
   desplazarLinea, claveCatastro, CATR, CAT_COLORES, refreshDraw, pintarLineasCatastro, desvioCatastro, metrosPorPixel,
   PPLAY, precargarReproduccion, pararPrecargaReproduccion, playFrame, startPlay, pausePlay, teselasListas };
-for (const n of ['WMSOV','MAP_NAMES','offlineBreakdown','offlineTileKind','OFFLINE_VT','OFM_MAXZOOM','TILE_CACHE_MAX','tileCacheSize','tileCacheKeys','stopPrefetch','repetirEncuadreSiToca','revisarEncuadrePendiente','FOTOS','fotosCerca','fotosActivas','enlaceStreetView','mostrarFotos','mostrarFotosTrack','fotosPanoramax','fotosMapillary','fotosGoogle','metadatosStreetView','muestrasStreetView','tramosStreetView','urlEmbedStreetView','claveGoogle','GKEY_CUIDATE','GSV','SVF','svfObjetivo','svfAbrir','svfCerrar','svfPaso','svfIr','showPlayer','svfAjustar','svfManual','selectAt','startPlay','pausePlay','tocaTrack','copiaAjustes','leerCopiaAjustes','pintarFoto','fotoGrande','aplicarTamFoto','aplicarVentanaMapa','TUR','esMonumento','agruparMonumentos','ordenVisitas','costeOrden','metrosRepetidos','buscarCiudades','buscarMonumentos','rutaTuristica','crearRutaTuristica','elegirCiudad','cerrarTour','abrirTour','paradasTour','paradaEntre','infoMonumento','abrirVisita','FICHA','FGSV','fgsvMostrar','idxAdelantado','rumboCalle','panoramaDeCalle','FLECHA','pintarFlecha','oficialCerca','sinImagen','buscarAccesos','SV_OFICIAL','fotosAjenas','mostrarFotosMonumento','interioresDe','panosAlrededor','enEdificio','EDIF','LOG','log','textoLog','sinClaves','soloGoogle','ajustarAlturaCamara','SV_MIXTO','pasarFoto','barridoPanos','completarAjenas','BARRIDO','rangoFoto','altitudTerreno','inclinacionLibre','fotosWikimedia','cargarPuntosWm','tocarPuntoWm','WM','applyFotoLayers','huecosAbanico','abrirAbanico','ABANICO','cerrarAbanico','puntoWmEn','tapadoPorTerreno','FUENTES','integrarFotos','ordenarFotos','ajusteZoomSv','archivoLog','LIGERO','FIJAS','gastoFijas','urlFijaStreetView','fgsvGirar']) {
+for (const n of ['WMSOV','MAP_NAMES','offlineBreakdown','offlineTileKind','OFFLINE_VT','OFM_MAXZOOM','TILE_CACHE_MAX','tileCacheSize','tileCacheKeys','stopPrefetch','repetirEncuadreSiToca','revisarEncuadrePendiente','FOTOS','fotosCerca','fotosActivas','enlaceStreetView','mostrarFotos','mostrarFotosTrack','fotosPanoramax','fotosMapillary','fotosGoogle','metadatosStreetView','muestrasStreetView','tramosStreetView','urlEmbedStreetView','claveGoogle','GKEY_CUIDATE','GSV','SVF','svfObjetivo','svfAbrir','svfCerrar','svfPaso','svfIr','showPlayer','svfAjustar','svfManual','selectAt','startPlay','pausePlay','tocaTrack','copiaAjustes','leerCopiaAjustes','pintarFoto','fotoGrande','aplicarTamFoto','aplicarVentanaMapa','TUR','esMonumento','agruparMonumentos','ordenVisitas','costeOrden','metrosRepetidos','buscarCiudades','buscarMonumentos','rutaTuristica','crearRutaTuristica','elegirCiudad','cerrarTour','abrirTour','paradasTour','paradaEntre','infoMonumento','abrirVisita','FICHA','FGSV','fgsvMostrar','idxAdelantado','rumboCalle','panoramaDeCalle','FLECHA','pintarFlecha','oficialCerca','sinImagen','buscarAccesos','SV_OFICIAL','fotosAjenas','mostrarFotosMonumento','interioresDe','panosAlrededor','enEdificio','EDIF','LOG','log','textoLog','sinClaves','soloGoogle','ajustarAlturaCamara','SV_MIXTO','pasarFoto','barridoPanos','completarAjenas','BARRIDO','rangoFoto','altitudTerreno','inclinacionLibre','fotosWikimedia','cargarPuntosWm','tocarPuntoWm','WM','applyFotoLayers','huecosAbanico','abrirAbanico','ABANICO','cerrarAbanico','puntoWmEn','tapadoPorTerreno','FUENTES','integrarFotos','ordenarFotos','ajusteZoomSv','archivoLog','LIGERO','FIJAS','gastoFijas','urlFijaStreetView','fgsvGirar','PASE','dePago','pedirPase','cargarMapsJs','sesionMapTiles','servicioSV']) {
   try { globalThis.__api[n] = eval(n); } catch (e) { globalThis.__api[n] = undefined; }
 }
 // Permite a las pruebas simular que el service worker tiene una versión esperando a activarse
