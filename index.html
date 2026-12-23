@@ -340,6 +340,12 @@ body.playing #panel h1{display:none}
   display:grid;grid-template-columns:repeat(2, auto);gap:8px 16px;padding:10px 14px;background:var(--panel);
   backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:10px;font-variant-numeric:tabular-nums}
 body.sin-datos #live{display:none}
+/* Con el mando a distancia, el botón elegido tiene que verse desde el sofá */
+body.mando :focus{outline:3px solid var(--paint) !important;outline-offset:3px !important;box-shadow:0 0 0 7px rgba(0,0,0,.55) !important}
+body.mando .btn.primary:focus,body.mando #playBtn:focus,body.mando .on:focus{outline-color:#fff !important}
+#mandoLista{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:60;display:flex;flex-direction:column;gap:8px;max-height:84%;overflow:auto;min-width:300px;padding:14px;background:var(--panel-solid);border:1px solid var(--line);border-radius:12px}
+#mandoLista[hidden],#mandoAyuda[hidden]{display:none}
+#mandoAyuda{position:absolute;left:50%;top:18px;transform:translateX(-50%);z-index:40;padding:10px 16px;border-radius:10px;background:rgba(13,18,16,.92);color:#fff;font:600 15px var(--body);white-space:nowrap}
 #live b{display:block;font:700 22px/1 var(--display)}
 #live small{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-top:2px}
 @media (max-width:640px){
@@ -759,6 +765,8 @@ body.layout .movable *{pointer-events:none}
   </div>
 </div>
 
+<div id="mandoAyuda" hidden>OK pausa y sigue · ◀ ▶ avanzar · ▲ ▼ botones · Atrás vuelve al mapa</div>
+<div id="mandoLista" hidden></div>
 <div id="layoutBar" hidden>
   <span>Arrastra los controles adonde quieras</span>
   <button type="button" class="btn" id="layoutReset">Restablecer</button>
@@ -4665,6 +4673,7 @@ function abrirVisita(v, i, parada = false) {
   desplegarVisita(false);
   $('visitaCard').hidden = false;
   document.body.classList.add('con-visita');
+  if (MANDO.on) setTimeout(() => { if (!$('visitaCard').hidden) mandoInicio(); }, 60);
   if (!parada && q && fotosActivas() && !SVF.on) mostrarFotosMonumento(v, k);
   cargarInfoVisita();
   // La ficha del siguiente se deja preparada, para que su foto salga al momento
@@ -5977,6 +5986,172 @@ if ('launchQueue' in window) {
     if (params.files && params.files.length) openFile(await params.files[0].getFile());
   });
 }
+
+/* ---------- Mando a distancia (tele) ---------- */
+// El mando manda flechas, OK (Intro) y Atrás. Dos situaciones:
+//  · «libre»: ningún mando elegido. Con la imagen en grande: OK pausa o sigue, ◀ ▶ retroceden o avanzan, ▲ ▼ van a los
+//    mandos. Con el mapa en grande: las flechas lo mueven y OK va a los mandos.
+//  · en los mandos: las flechas pasan al botón más cercano en esa dirección, OK lo pulsa y Atrás los suelta.
+const MANDO = { on: false, libre: false, armado: false, ultimo: 0, rect: null, t: 0 };
+const MANDO_SEL = 'button,a[href],select,summary,textarea,input:not([type=file]):not([type=hidden]),label[for=file]';
+const mandoZona = el => el.closest('#mandoLista,#body,#visitaCard,#diag') || null;
+function mandoVisible(el) {
+  if (el.disabled || el.closest('[hidden],.maplibregl-ctrl-attrib') || el.id === 'fotoGrip' || el.id === 'fotoTam') return false;
+  if (el.checkVisibility && !el.checkVisibility({ checkVisibilityCSS: true, visibilityProperty: true })) return false;
+  const r = el.getBoundingClientRect();
+  return r.width > 1 && r.height > 1 && getComputedStyle(el).visibility !== 'hidden';
+}
+// Lo que está fuera de su panel (por el desplazamiento) solo cuenta si ya se está en ese panel; lo tapado, no cuenta
+function mandoAlcanzable(el, zona) {
+  if (!mandoVisible(el)) return false;
+  const z = mandoZona(el);
+  if (z && z === zona) return true;
+  const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+  if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) return false;
+  const e = document.elementFromPoint(x, y);
+  return !!e && (e === el || el.contains(e) || e.contains(el) && !!e.closest('label,.row,.prow'));
+}
+// El mejor candidato en una dirección: primero lo cercano, y mucho mejor si está alineado
+function mandoElegir(de, lista, dir) {
+  let mejor = null, min = Infinity;
+  const hor = dir === 'ArrowLeft' || dir === 'ArrowRight', sg = dir === 'ArrowRight' || dir === 'ArrowDown' ? 1 : -1;
+  lista.forEach((r, i) => {
+    const cd = hor ? de.left + de.right : de.top + de.bottom, cr = hor ? r.left + r.right : r.top + r.bottom;
+    if ((cr - cd) * sg <= 4) return;
+    const salto = Math.max(0, hor ? (sg > 0 ? r.left - de.right : de.left - r.right) : (sg > 0 ? r.top - de.bottom : de.top - r.bottom));
+    const [a0, a1, b0, b1] = hor ? [de.top, de.bottom, r.top, r.bottom] : [de.left, de.right, r.left, r.right];
+    const lado = Math.max(0, b0 - a1, a0 - b1);
+    if (hor && lado > salto + 40) return;                      // a los lados no se salta a otra fila lejana
+    if (!lado && !salto && Math.min(a1, b1) - Math.max(a0, b0) < 2) return;
+    const nota = salto + lado * 3 + Math.abs(b0 + b1 - a0 - a1) * 0.02 + (r.extra || 0);
+    if (nota < min) { min = nota; mejor = i; }
+  });
+  return mejor;
+}
+function mandoFoco(el) {
+  if (!el) return false;
+  if (el.tagName === 'LABEL') el.tabIndex = 0;
+  MANDO.libre = false;
+  el.focus({ preventScroll: true });
+  if (mandoZona(el)) el.scrollIntoView({ block: 'nearest' });
+  return document.activeElement === el;
+}
+function mandoSoltar() { MANDO.libre = true; if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); }
+const enGrande = () => document.body.classList.contains('foto-grande');
+// Por dónde se empieza: la ficha del monumento si está abierta, el reproductor o el botón del panel
+function mandoInicio() {
+  const l = ['visitaSeguir', 'visitaMas', 'playBtn', 'collapse', 'fotoInvertir'].map(id => $(id));
+  return mandoFoco(l.find(e => mandoVisible(e)));
+}
+function mandoMover(dir) {
+  const act = document.activeElement, hay = act && act !== document.body && act.matches && act.matches(MANDO_SEL) && mandoVisible(act);
+  if (!hay) return mandoInicio();
+  const zona = mandoZona(act), els = [...document.querySelectorAll(MANDO_SEL)].filter(e => e !== act && mandoAlcanzable(e, zona) && ($('mandoLista').hidden || mandoZona(e) === zona));
+  const i = mandoElegir(act.getBoundingClientRect(), els.map(e => {
+    const r = e.getBoundingClientRect();
+    return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, extra: zona && mandoZona(e) !== zona && dir !== 'ArrowRight' ? 600 : 0 };
+  }), dir);
+  return i != null && mandoFoco(els[i]);
+}
+// Avanza o retrocede por la ruta (metros)
+function mandoSaltar(m) {
+  if (!S.pts) return;
+  const t = Date.now(); if (t - MANDO.t < 220) return; MANDO.t = t;
+  const d = Math.max(0, Math.min(S.pts[S.pts.length - 1].d, S.pts[idxAtAxis(PLAY.x || 0)].d + m)), i = idxAt(d);
+  PLAY.x = S.hasTime ? S.pts[i].mt : d; S.sel = i; drawMarker(i);
+  $('playProgress').value = String(Math.round(PLAY.x / playAxis() * 1000));
+  if (PLAY.on) return;
+  map.jumpTo({ center: [S.pts[i].lon, S.pts[i].lat], ...(LIGERO.on ? {} : { bearing: headingAt(i) }) });
+  // En pausa se pide la imagen del punto nuevo al soltar la flecha, no en cada pulsación
+  clearTimeout(MANDO.foto);
+  if (fotosActivas()) MANDO.foto = setTimeout(() => { if (!PLAY.on) mostrarFotosTrack(i); }, 450);
+}
+function mandoAjustar(el, s) {
+  if (el.id === 'playProgress') { mandoSaltar(200 * s); return; }
+  const min = +el.min || 0, max = +(el.max || 100), paso = +el.step || 1, p = Math.max(paso, Math.round((max - min) / 20 / paso) * paso);
+  el.value = Math.max(min, Math.min(max, +el.value + p * s));
+  for (const t of ['input', 'change']) el.dispatchEvent(new Event(t, { bubbles: true }));
+}
+function mandoPulsar(el) {
+  if (el.tagName === 'SELECT') { mandoOpciones(el); return true; }
+  el.click();
+  if (el.id === 'playBtn' || el.id === 'visitaSeguir') { if (PLAY.on && enGrande()) { mandoSoltar(); mandoAyuda(); } }
+  else if (!mandoVisible(el)) setTimeout(() => { if (!MANDO.libre && document.activeElement === document.body) { if (enGrande()) mandoSoltar(); else mandoInicio(); } }, 80);
+  return true;
+}
+// Los desplegables del navegador no responden igual en todas las teles: se enseñan como una lista propia
+function mandoOpciones(sel) {
+  const c = $('mandoLista'); c.innerHTML = '';
+  for (const o of sel.options) {
+    if (o.disabled || o.hidden) continue;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'btn' + (o.value === sel.value ? ' primary' : ''); b.textContent = o.textContent;
+    b.addEventListener('click', () => {
+      const cambia = sel.value !== o.value;
+      sel.value = o.value; c.hidden = true; mandoFoco(sel);
+      if (cambia) for (const t of ['input', 'change']) sel.dispatchEvent(new Event(t, { bubbles: true }));
+    });
+    c.appendChild(b);
+  }
+  MANDO.sel = sel; c.hidden = false;
+  mandoFoco(c.querySelector('.primary') || c.firstElementChild);
+}
+function mandoAyuda() {
+  if (MANDO.ayuda) return;
+  MANDO.ayuda = true; $('mandoAyuda').hidden = false;
+  setTimeout(() => { $('mandoAyuda').hidden = true; }, 7000);
+}
+// Deshace un paso. Devuelve false cuando ya no queda nada que cerrar: entonces Atrás sale de la app
+function mandoAtras() {
+  if (!$('mandoLista').hidden) { $('mandoLista').hidden = true; mandoFoco(MANDO.sel); return true; }
+  if (!$('diag').hidden) { $('diagCerrar').click(); return true; }
+  if (SVF.on) { $('svBtn').click(); return true; }
+  if (!$('visitaCard').hidden) {
+    if (!$('visitaInterior').hidden) verInterior(false);
+    else if (!$('visitaInfo').hidden) desplegarVisita(false);
+    else { cerrarVisita(); if (enGrande()) mandoSoltar(); else mandoInicio(); return true; }
+    mandoInicio(); return true;
+  }
+  if (!MANDO.libre && document.activeElement && document.activeElement !== document.body) { mandoSoltar(); return true; }
+  if (enGrande()) { if (PLAY.on) pausePlay(); fotoGrande(false); setTimeout(mandoInicio, 60); return true; }
+  return false;
+}
+// El Atrás de Android llega como «página anterior»: se deja una entrada de más en el historial para recogerlo
+function mandoArmar() { if (!MANDO.armado) { try { history.pushState({ mando: 1 }, ''); MANDO.armado = true; } catch (e) {} } }
+function mandoTecla(e) {
+  if (!(esTele || LIGERO.on) || e.ctrlKey || e.altKey || e.metaKey) return;
+  const k = e.key === 'Select' || e.key === 'Accept' ? 'Enter' : e.key, el = document.activeElement;
+  if (k === 'MediaPlayPause' || k === 'MediaPlay' || k === 'MediaPause') { e.preventDefault(); if (!e.repeat) $('playBtn').click(); return; }
+  if (!/^(Arrow(Left|Right|Up|Down)|Enter|Escape)$/.test(k)) return;
+  const texto = el && (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' && !/^(range|checkbox|radio|button|submit|color)$/.test(el.type));
+  if (texto && /Left|Right|Enter/.test(k)) return;              // escribir y aceptar, como siempre
+  const parar = () => { e.preventDefault(); e.stopPropagation(); };
+  if (!MANDO.on) { MANDO.on = true; document.body.classList.add('mando'); MANDO.libre = enGrande(); }
+  mandoArmar();
+  if (k === 'Escape') { if (mandoAtras()) parar(); return; }
+  if ($('mandoLista').hidden && !$('visitaCard').hidden && !$('visitaCard').contains(el) && enGrande()) { parar(); mandoInicio(); return; }
+  if (MANDO.libre) {
+    parar();
+    if (enGrande()) {
+      if (k === 'Enter') { if (!e.repeat) { $('playBtn').click(); mandoAyuda(); } }
+      else if (k === 'ArrowLeft' || k === 'ArrowRight') mandoSaltar((PLAY.on ? 200 : 60) * (k === 'ArrowRight' ? 1 : -1));
+      else mandoFoco(k === 'ArrowDown' ? $('playBtn') : [$('fotoGirarI'), $('fotoInvertir')].find(mandoVisible));
+    } else if (k === 'Enter') { if (!e.repeat) mandoInicio(); }
+    else map.panBy({ ArrowLeft: [-120, 0], ArrowRight: [120, 0], ArrowUp: [0, -90], ArrowDown: [0, 90] }[k], { duration: 150 });
+    return;
+  }
+  if (k === 'Enter') { if (e.repeat) parar(); else if (el && el !== document.body && el.tagName !== 'IFRAME') { if (mandoPulsar(el)) parar(); } else { parar(); mandoInicio(); } return; }
+  if (el && el.type === 'range' && /Left|Right/.test(k)) { parar(); mandoAjustar(el, k === 'ArrowRight' ? 1 : -1); return; }
+  parar(); mandoMover(k);
+}
+document.addEventListener('keydown', mandoTecla, true);
+window.addEventListener('popstate', () => {
+  if (!MANDO.armado) return;
+  MANDO.armado = false;
+  if (mandoAtras()) mandoArmar();
+});
+// Si un visor incrustado se queda con el mando, se le quita
+window.addEventListener('blur', () => { if (MANDO.on) setTimeout(() => { const a = document.activeElement; if (a && a.tagName === 'IFRAME') { a.blur(); window.focus(); } }, 0); });
 
 /* ---------- Arranque ---------- */
 applyProfilePrefs();

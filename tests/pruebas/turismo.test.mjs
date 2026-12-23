@@ -474,3 +474,21 @@ await test('DT1', 'El recuadro de km, pendiente y altitud se quita y se pone seg
   a.prefs.live = true; a.aplicarDatos();
   assert(!cl.contains('sin-datos') && chk.checked, 'se vuelve a poner');
 });
+
+await test('MD1', 'Mando: con la imagen en grande, OK pausa y sigue y las flechas avanzan por la ruta', async () => {
+  const { app, a } = await paseo(), cl = app.sandbox.document.body.classList;
+  const pulsa = key => { let p = false; a.mandoTecla({ key, preventDefault() { p = true; }, stopPropagation() {} }); return p; };
+  a.prefs.ovGsv = false; a.PLAY.x = 100;
+  eq(pulsa('ArrowRight'), false, 'en un equipo normal no toca las teclas');
+  a.LIGERO.on = true; cl.add('foto-grande');
+  assert(pulsa('ArrowRight'), 'atiende la flecha'); assert(a.PLAY.x > 130, 'avanza: ' + a.PLAY.x);
+  a.MANDO.t = 0; const x = a.PLAY.x; pulsa('ArrowLeft'); assert(a.PLAY.x < x, 'retrocede');
+  pulsa('Enter'); eq(a.PLAY.on, true, 'OK reproduce'); pulsa('Enter'); eq(a.PLAY.on, false, 'OK pausa');
+  eq(a.mandoAtras(), true, 'Atrás vuelve al mapa'); assert(!cl.contains('foto-grande'), 'sin imagen en grande');
+});
+await test('MD2', 'Mando: la flecha elige el botón más cercano y alineado', () => {
+  const { a } = abrir(), c = (left, top) => ({ left, top, right: left + 40, bottom: top + 40 }), de = c(100, 100);
+  const l = [c(160, 100), c(220, 100), c(105, 160), c(300, 150), c(40, 100)];
+  eq(a.mandoElegir(de, l, 'ArrowRight'), 0, 'derecha'); eq(a.mandoElegir(de, l, 'ArrowDown'), 2, 'abajo');
+  eq(a.mandoElegir(de, l, 'ArrowLeft'), 4, 'izquierda'); eq(a.mandoElegir(de, l, 'ArrowUp'), null, 'arriba no hay nada');
+});

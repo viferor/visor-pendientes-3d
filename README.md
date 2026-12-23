@@ -38,6 +38,13 @@ un punto y guardar el mapa de una ruta para usarla sin cobertura.
   comprueba `api/pase.js`. Al cambiarlo caducan los equipos activados, como mucho en un día.
 - No protege la clave de Google, visible en la página: el tope de gasto se pone en Google Cloud (Cuotas).
 
+### Mando a distancia (tele)
+
+- En teles y en modo ligero, las flechas eligen botón, OK lo pulsa y Atrás deshace un paso; cuando no queda nada que cerrar, sale.
+- Con la imagen en grande: OK pausa o sigue, ◀ ▶ avanzan 200 m (60 m en pausa), ▲ ▼ van a los botones. Con el mapa en
+  grande y sin botón elegido, las flechas lo mueven.
+- Lo que hace falta es que el navegador entregue las teclas a la página; los que dibujan un puntero propio se las quedan.
+
 ### Modo ligero (TV box)
 
 - Ajustes → Rendimiento: automático, completo o ligero. En automático se activa en televisores y TV box, con 2 GB de
