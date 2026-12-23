@@ -2071,6 +2071,10 @@ const NOMBRE_CORTO = { 'Google Street View': 'Google', 'Street View de particula
 function pintarFuentes() {
   const box = $('fotoFuentes'), fuentes = [];
   for (const f of FOTOS.lista) if (!fuentes.includes(f.fuente)) fuentes.push(f.fuente);
+  // Los botones se vuelven a crear en cada foto: se apunta cuál estaba elegido para que el cursor del mando no se vaya
+  const act = document.activeElement;
+  if (act && act.dataset && box.contains(act)) FOTOS.foco = { fu: act.dataset.de || act.dataset.fuente, paso: act.dataset.paso || '' };
+  else if (MANDO.libre || act && act !== document.body && act.tagName !== 'IFRAME') FOTOS.foco = null;
   box.hidden = FOTOS.lista.length < 2;
   if (box.hidden) { box.innerHTML = ''; return; }
   const vista = FOTOS.lista[FOTOS.idx], actual = vista && vista.fuente;
@@ -2080,6 +2084,11 @@ function pintarFuentes() {
     return `<div class="fuente${n > 1 ? ' varias' : ''}">${paso(-1, '‹', 'Foto anterior')}` +
       `<button type="button" data-fuente="${fu}" class="${on ? 'on' : ''}">${corto} · ${on && n > 1 ? suyas.indexOf(vista) + 1 + '/' : ''}${n}</button>${paso(1, '›', 'Foto siguiente')}</div>`;
   }).join('');
+  if (FOTOS.foco) {
+    const { fu, paso } = FOTOS.foco, bs = [...box.querySelectorAll('button')];
+    const b = bs.find(x => paso && x.dataset.de === fu && x.dataset.paso === paso) || bs.find(x => x.dataset.fuente === fu);
+    if (b) { if (MANDO.on) mandoFoco(b); else b.focus({ preventScroll: true }); }
+  }
 }
 // Pasa a la foto anterior o siguiente de una fuente; si se estaba viendo otra, entra en esa por el principio o el final
 function pasarFoto(fuente, sentido) {
@@ -8396,6 +8405,7 @@ function mandoFoco(el) {
   MANDO.libre = false; cine();
   if (el.tagName === 'LABEL') el.tabIndex = 0;
   MANDO.libre = false;
+  MANDO.ult = el;
   el.focus({ preventScroll: true });
   if (mandoZona(el)) el.scrollIntoView({ block: 'nearest' });
   return document.activeElement === el;
@@ -8527,7 +8537,7 @@ window.addEventListener('popstate', () => {
   if (mandoAtras()) mandoArmar();
 });
 // Si un visor incrustado se queda con el mando, se le quita
-window.addEventListener('blur', () => { if (MANDO.on) setTimeout(() => { const a = document.activeElement; if (a && a.tagName === 'IFRAME') { a.blur(); window.focus(); } }, 0); });
+window.addEventListener('blur', () => { if (MANDO.on) setTimeout(() => { const a = document.activeElement; if (a && a.tagName === 'IFRAME') { a.blur(); window.focus(); if (!MANDO.libre && MANDO.ult && MANDO.ult.isConnected && mandoVisible(MANDO.ult)) mandoFoco(MANDO.ult); } }, 0); });
 
 /* ---------- Arranque ---------- */
 applyProfilePrefs();
