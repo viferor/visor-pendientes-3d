@@ -45,7 +45,7 @@ teléfono, web) → si no hay artículo, los párrafos que lo nombran en el art�
 
 ### Destinos del mundo
 
-- Botón «Destinos del mundo»: 1.226 destinos por regiones (624 en España, por comunidades autónomas, y 434 en Italia, por regiones), buscador y «Sorpréndeme». Es una selección propia, sin puntuaciones.
+- Botón «Destinos del mundo»: 2.006 destinos por regiones, con apartado propio para España (624), Italia (434), Francia (413) y Estados Unidos (386), buscador y «Sorpréndeme». Es una selección propia, sin puntuaciones.
 - Al elegir una se crea la ruta con las opciones de «Ruta turística» (la primera vez hace falta conexión) y queda guardada
   en el equipo, hasta 80; desde entonces se abre al instante. También se guardan las creadas con el buscador.
 

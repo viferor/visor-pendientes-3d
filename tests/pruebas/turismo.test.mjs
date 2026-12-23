@@ -496,10 +496,15 @@ await test('MD2', 'Mando: la flecha elige el botón más cercano y alineado', ()
 await test('BD1', 'Destinos: la lista es coherente y sin repetidos', () => {
   const { a } = abrir(), l = a.BIB.lista;
   eq(new Set(l.map(a.bibClave)).size, l.length, 'sin repetir sitio');
-  const es = l.filter(c => c.region === 'España'); eq(es.length, 624, 'España'); eq(l.length, 1226, 'en total');
+  const es = l.filter(c => c.region === 'España'); eq(es.length, 624, 'España'); eq(l.length, 2006, 'en total');
   const it = l.filter(c => c.region === 'Italia'); eq(it.length, 434, 'Italia'); eq(new Set(it.map(c => c.zona)).size, 20, 'regiones');
   for (const c of it) assert(c.pais === 'Italia' && c.lat > 35 && c.lat < 47.1 && c.lon > 6.6 && c.lon < 18.6, 'fuera de Italia: ' + JSON.stringify(c));
-  assert(!l.some(c => c.region === 'Europa' && c.pais === 'Italia'), 'sin repetir en Europa');
+  assert(!l.some(c => ['España', 'Italia', 'Francia', 'Estados Unidos'].includes(c.pais) && c.region !== c.pais), 'sin repetir en los continentes');
+  const fr = l.filter(c => c.region === 'Francia'), us = l.filter(c => c.region === 'Estados Unidos');
+  eq(fr.length, 413, 'Francia'); eq(new Set(fr.map(c => c.zona)).size, 13, 'regiones'); eq(us.length, 386, 'Estados Unidos'); eq(new Set(us.map(c => c.estado)).size, 51, 'los 50 estados y Washington D. C.');
+  for (const c of fr) assert(c.lat > 41.3 && c.lat < 51.2 && c.lon > -5 && c.lon < 9.7, 'fuera de Francia: ' + JSON.stringify(c));
+  for (const c of us) assert(c.lat > 18.8 && c.lat < 65 && c.lon < -66.9 && c.lon > -160 && c.estado, 'fuera de EE. UU.: ' + JSON.stringify(c));
+  for (const [z, x] of [['Europa', 40], ['América', 25], ['Oceanía', 8]]) assert(l.filter(c => c.region === z).length >= x, z);
   eq(l.filter(c => c.top).slice(0, 3).map(c => c.nombre).join(), 'Córdoba,Granada,Sevilla', 'orden de las imprescindibles');
   eq(new Set(es.map(c => c.zona)).size, 18, 'comunidades'); eq(new Set(es.map(c => c.nombre)).size > 620, true, 'nombres');
   for (const c of es) assert(c.zona === 'Canarias' ? c.lat > 27 && c.lat < 29.5 && c.lon < -13 : c.lat > 35 && c.lat < 43.9 && c.lon > -9.4 && c.lon < 4.4, 'fuera de España: ' + JSON.stringify(c));

@@ -367,6 +367,7 @@ body.mando .btn.primary:focus,body.mando #playBtn:focus,body.mando .on:focus{out
 #biblioZonas[hidden]{display:none}
 #biblioZonas .btn{flex:none;padding:7px 10px;font-size:13px}
 @media (max-width:640px){ #biblioZonas{flex-wrap:nowrap;overflow-x:auto} }
+@media (min-width:641px){ #biblioTabs{flex-wrap:wrap;overflow:visible} }
 #biblioTabs .btn{flex:none;white-space:nowrap}
 #biblioLista{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;overflow:auto;padding:8px;align-content:start;flex:1;min-height:0}
 #biblio .destino{display:flex;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.04)}
@@ -826,7 +827,7 @@ body.layout .movable *{pointer-events:none}
 <section id="biblio" role="dialog" aria-label="Destinos del mundo" hidden>
   <div class="cab">
     <h2>¿Adónde viajamos?</h2>
-    <input type="search" id="biblioBuscar" placeholder="Ciudad, comunidad o país" aria-label="Buscar ciudad, comunidad o país" autocomplete="off">
+    <input type="search" id="biblioBuscar" placeholder="Ciudad, región o país" aria-label="Buscar ciudad, región o país" autocomplete="off">
     <button class="btn" type="button" id="biblioAzar">Sorpréndeme</button>
     <button class="btn" type="button" id="biblioCerrar">Cerrar</button>
   </div>
@@ -5099,8 +5100,7 @@ syncTour();
 // Es una selección propia (grandes ciudades y las de más patrimonio), sin puntuaciones. La ruta se crea al elegir
 // el destino, con las opciones de «Ruta turística», y queda guardada en el equipo.
 const DESTINOS = {
-  'Europa': `*París|Francia|48.858|2.33|6
-*Londres|Reino Unido|51.507|-0.12|6
+  'Europa': `*Londres|Reino Unido|51.507|-0.12|6
 *Ámsterdam|Países Bajos|52.37|4.893
 *Praga|Chequia|50.087|14.414|3
 *Viena|Austria|48.207|16.369|3
@@ -5112,13 +5112,6 @@ const DESTINOS = {
 Oporto|Portugal|41.143|-8.613
 Sintra|Portugal|38.793|-9.39|3
 Funchal|Portugal|32.649|-16.908
-Burdeos|Francia|44.84|-0.573
-Lyon|Francia|45.761|4.829
-Marsella|Francia|43.296|5.37|3
-Niza|Francia|43.696|7.274
-Estrasburgo|Francia|48.581|7.748
-Carcasona|Francia|43.207|2.36
-Aviñón|Francia|43.949|4.806
 Bruselas|Bélgica|50.846|4.353|3
 Brujas|Bélgica|51.208|3.225
 Gante|Bélgica|51.054|3.723
@@ -5203,20 +5196,10 @@ Katmandú|Nepal|27.704|85.307|3
 Samarcanda|Uzbekistán|39.655|66.975|3|x
 Bujará|Uzbekistán|39.775|64.415||x
 Tiflis|Georgia|41.693|44.803|3`,
-  'América': `*Nueva York|Estados Unidos|40.745|-73.985|6
-*Ciudad de México|México|19.432|-99.14|6
+  'América': `*Ciudad de México|México|19.432|-99.14|6
 *Buenos Aires|Argentina|-34.605|-58.378|3
 *Río de Janeiro|Brasil|-22.912|-43.18|6
 *Cuzco|Perú|-13.517|-71.978
-San Francisco|Estados Unidos|37.795|-122.41|6
-Washington|Estados Unidos|38.89|-77.03|3
-Chicago|Estados Unidos|41.882|-87.626|3
-Boston|Estados Unidos|42.359|-71.06|3
-Filadelfia|Estados Unidos|39.952|-75.158|3
-Nueva Orleans|Estados Unidos|29.957|-90.064|3
-Los Ángeles|Estados Unidos|34.052|-118.245|6
-Las Vegas|Estados Unidos|36.113|-115.174|6
-Miami|Estados Unidos|25.783|-80.14|6
 Quebec|Canadá|46.812|-71.208
 Montreal|Canadá|45.506|-73.556|3
 Toronto|Canadá|43.649|-79.38|3
@@ -5265,8 +5248,7 @@ Adelaida|Australia|-34.925|138.6|3
 Hobart|Australia|-42.882|147.33|3
 Auckland|Nueva Zelanda|-36.848|174.764|3
 Wellington|Nueva Zelanda|-41.287|174.777|3
-Queenstown|Nueva Zelanda|-45.032|168.662|3
-Honolulu|Estados Unidos|21.305|-157.858|6`
+Queenstown|Nueva Zelanda|-45.032|168.662|3`
 };
 // España, por comunidades: ciudad|lat|lon|zona mínima. * imprescindible del mundo, + destacada de España
 const DESTINOS_ES = {
@@ -6332,13 +6314,817 @@ Tempio Pausania|40.901|9.105
 Tharros|39.873|8.441
 Villasimius|39.145|9.518`
 };
+const DESTINOS_FR = {
+  "Isla de Francia": `+Fontainebleau|48.409|2.702
+*París|48.858|2.33|6
++Versalles|48.804|2.134
+Auvers-sur-Oise|49.072|2.17
+Barbizon|48.444|2.603
+Dourdan|48.528|2.011
+Maincy|48.55|2.7
+Meaux|48.96|2.879
+Moret-sur-Loing|48.372|2.817
+Poissy|48.929|2.05
+Provins|48.559|3.299
+Rambouillet|48.644|1.83
+Rueil-Malmaison|48.877|2.19
+Saint-Denis|48.936|2.354
+Saint-Germain-en-Laye|48.896|2.09
+Sceaux|48.776|2.29
+Vincennes|48.849|2.438`,
+  "Normandía": `+Bayeux|49.277|-0.704
++Étretat|49.707|0.205
++Honfleur|49.42|0.233
++Le Mont-Saint-Michel|48.636|-1.511
++Ruan|49.443|1.099
+Alençon|48.435|0.093
+Arromanches-les-Bains|49.338|-0.625
+Avranches|48.684|-1.357
+Barfleur|49.671|-1.264
+Bernay|49.089|0.599
+Beuvron-en-Auge|49.187|-0.046
+Cabourg|49.291|-0.113
+Caen|49.186|-0.359
+Cherburgo|49.64|-1.616
+Coutances|49.045|-1.445
+Deauville|49.357|0.07
+Dieppe|49.922|1.078
+Domfront|48.592|-0.646
+Évreux|49.024|1.151
+Falaise|48.892|-0.195
+Fécamp|49.758|0.375
+Giverny|49.077|1.53
+Granville|48.838|-1.597
+Jumièges|49.433|0.819
+Le Havre|49.493|0.108
+Les Andelys|49.246|1.412
+Lisieux|49.147|0.229
+Trouville-sur-Mer|49.366|0.08
+Vernon|49.093|1.463`,
+  "Bretaña": `+Dinan|48.456|-2.05
++Quimper|47.996|-4.098
++Rennes|48.111|-1.674
++Saint-Malo|48.647|-2.009
++Vannes|47.657|-2.762
+Auray|47.667|-2.984
+Brest|48.39|-4.486
+Cancale|48.677|-1.852
+Carnac|47.584|-3.079
+Combourg|48.409|-1.752
+Concarneau|47.875|-3.919
+Dinard|48.633|-2.063
+Douarnenez|48.095|-4.329
+Fougères|48.352|-1.2
+Josselin|47.956|-2.548
+Lannion|48.733|-3.457
+Le Faou|48.295|-4.179
+Locronan|48.099|-4.208
+Lorient|47.748|-3.372
+Morlaix|48.578|-3.828
+Paimpol|48.778|-3.047
+Perros-Guirec|48.814|-3.444
+Pont-Aven|47.855|-3.748
+Quiberon|47.484|-3.12
+Quimperlé|47.872|-3.55
+Rochefort-en-Terre|47.7|-2.337
+Roscoff|48.724|-3.987
+Saint-Brieuc|48.515|-2.768
+Tréguier|48.785|-3.232
+Vitré|48.123|-1.21`,
+  "Países del Loira": `+Angers|47.472|-0.552
++Le Mans|48.002|0.203
++Nantes|47.217|-1.553
+Clisson|47.087|-1.283
+Doué-la-Fontaine|47.193|-0.276
+Fontenay-le-Comte|46.467|-0.806|3
+Fontevraud-l'Abbaye|47.182|0.049
+Guérande|47.328|-2.429
+La Baule-Escoublac|47.292|-2.364
+Laval|48.072|-0.77
+Le Croisic|47.293|-2.518
+Les Sables-d'Olonne|46.497|-1.785
+Mayenne|48.303|-0.614
+Montsoreau|47.215|0.062
+Noirmoutier-en-l'Île|47.005|-2.241
+Pornic|47.116|-2.103
+Saint-Nazaire|47.275|-2.218
+Saumur|47.259|-0.078`,
+  "Centro-Valle del Loira": `+Amboise|47.413|0.983
++Blois|47.594|1.329
++Bourges|47.083|2.4|3
++Chambord|47.616|1.517
++Chartres|48.447|1.489
++Chenonceaux|47.325|1.07
++Orleans|47.903|1.904
++Tours|47.395|0.704
+Azay-le-Rideau|47.264|0.471
+Beaugency|47.78|1.627
+Châteaudun|48.071|1.338
+Châteauroux|46.812|1.694
+Chaumont-sur-Loire|47.481|1.189
+Cheverny|47.501|1.46
+Chinon|47.167|0.243
+Dreux|48.736|1.366
+Gien|47.693|2.631
+Langeais|47.326|0.401
+Loches|47.129|0.995
+Montargis|47.997|2.733
+Montrésor|47.156|1.202
+Romorantin-Lanthenay|47.367|1.75|3
+Sancerre|47.329|2.834
+Sully-sur-Loire|47.764|2.372
+Vendôme|47.793|1.066
+Villandry|47.34|0.51`,
+  "Alta Francia": `+Amiens|49.9|2.3|3
++Chantilly|49.194|2.485
++Lille|50.634|3.055
+Abbeville|50.105|1.835
+Arras|50.293|2.782
+Beauvais|49.433|2.083|3
+Boulogne-sur-Mer|50.725|1.614
+Calais|50.952|1.856
+Cambrai|50.176|3.235
+Cassel|50.801|2.485
+Compiègne|49.418|2.826
+Douai|50.371|3.079
+Dunkerque|51.034|2.377
+Gerberoy|49.534|1.85|3
+Laon|49.563|3.627
+Le Touquet-Paris-Plage|50.524|1.586
+Montreuil|50.464|1.764
+Noyon|49.583|3|3
+Pierrefonds|49.349|2.978
+Roubaix|50.694|3.175
+Saint-Omer|50.748|2.261
+Saint-Quentin|49.849|3.288
+Saint-Valery-sur-Somme|50.183|1.633|3
+Senlis|49.207|2.587
+Soissons|49.382|3.324
+Valenciennes|50.359|3.525`,
+  "Gran Este": `+Colmar|48.081|7.356
++Estrasburgo|48.581|7.748
++Metz|49.119|6.173
++Nancy|48.684|6.185
++Reims|49.265|4.029
++Troyes|48.301|4.085
+Bar-le-Duc|48.773|5.161
+Châlons-en-Champagne|48.954|4.367
+Charleville-Mézières|49.769|4.725
+Eguisheim|48.043|7.306
+Épernay|49.04|3.959
+Épinal|48.183|6.453
+Guebwiller|47.917|7.2|3
+Haguenau|48.816|7.79
+Hautvillers|49.083|3.945|3
+Kaysersberg|48.138|7.264
+Langres|47.863|5.333
+Lunéville|48.593|6.494
+Marmoutier|48.69|7.382
+Mulhouse|47.752|7.329
+Obernai|48.463|7.481
+Ribeauvillé|48.195|7.319
+Riquewihr|48.167|7.297|3
+Saverne|48.742|7.362
+Sedan|49.702|4.94
+Sélestat|48.262|7.449
+Toul|48.681|5.891
+Turckheim|48.087|7.277
+Verdun|49.16|5.383
+Wissembourg|49.037|7.946`,
+  "Borgoña-Franco Condado": `+Beaune|47.024|4.839
++Besançon|47.249|6.018
++Dijon|47.313|5.014
+Arbois|46.903|5.774
+Autun|46.951|4.299
+Auxerre|47.8|3.57
+Avallon|47.49|3.908
+Baume-les-Messieurs|46.708|5.648
+Belfort|47.642|6.854
+Chablis|47.814|3.798
+Chalon-sur-Saône|46.781|4.854
+Cluny|46.433|4.659
+Dole|47.092|5.49
+Flavigny-sur-Ozerain|47.512|4.531
+Joigny|47.983|3.401
+La Charité-sur-Loire|47.183|3.017|3
+Mâcon|46.314|4.828
+Montbard|47.623|4.337
+Montbéliard|47.51|6.798
+Nevers|46.99|3.159
+Noyers|47.695|3.995
+Ornans|47.108|6.143
+Paray-le-Monial|46.455|4.116
+Ronchamp|47.701|6.636
+Salins-les-Bains|46.947|5.878
+Semur-en-Auxois|47.483|4.333|3
+Sens|48.197|3.283|3
+Tonnerre|47.856|3.974
+Tournus|46.568|4.906
+Vézelay|47.466|3.746`,
+  "Auvernia-Ródano-Alpes": `+Annecy|45.909|6.126
++Chambéry|45.566|5.921
++Grenoble|45.179|5.715
++Lyon|45.761|4.829
+Aix-les-Bains|45.692|5.909
+Albertville|45.675|6.391
+Ambert|45.549|3.742
+Aubenas|44.62|4.39
+Aurillac|44.925|2.44
+Balazuc|44.51|4.373
+Bourg-en-Bresse|46.206|5.226
+Chamonix-Mont-Blanc|45.924|6.869
+Clermont-Ferrand|45.78|3.087
+Crest|44.726|5.015
+Évian-les-Bains|46.401|6.588
+Grignan|44.42|4.908
+Issoire|45.544|3.249
+Le Puy-en-Velay|45.044|3.885
+Megève|45.857|6.618
+Montélimar|44.555|4.755
+Montluçon|46.34|2.603
+Moulins|46.565|3.332
+Nyons|44.361|5.141
+Pérouges|45.904|5.177
+Privas|44.735|4.599
+Riom|45.894|3.113
+Roanne|46.036|4.068
+Saint-Étienne|45.434|4.39
+Salers|45.138|2.495
+Thiers|45.856|3.548
+Tournon-sur-Rhône|45.067|4.833|3
+Valence|44.926|4.91
+Vals-les-Bains|44.666|4.366
+Vichy|46.127|3.426
+Vienne|45.526|4.875
+Viviers|44.483|4.689
+Yvoire|46.367|6.33`,
+  "Nueva Aquitania": `+Biarritz|43.481|-1.557
++Burdeos|44.84|-0.573
++La Rochelle|46.163|-1.152
++Poitiers|46.583|0.344
++Sarlat-la-Canéda|44.889|1.217
+Agen|44.202|0.621
+Ainhoa|43.307|-1.499
+Angoulême|45.65|0.153|3
+Arcachon|44.661|-1.173
+Aubusson|45.955|2.167
+Bayona|43.493|-1.473
+Bergerac|44.852|0.482
+Beynac-et-Cazenac|44.84|1.144
+Blaye|45.128|-0.662
+Brantôme|45.364|0.649
+Brive-la-Gaillarde|45.159|1.533|3
+Brouage|45.867|-1.073
+Chauvigny|46.57|0.643
+Cognac|45.696|-0.329
+Collonges-la-Rouge|45.061|1.655
+Dax|43.71|-1.054
+Domme|44.802|1.215
+Espelette|43.34|-1.448
+La Roque-Gageac|44.825|1.184
+Libourne|44.914|-0.242
+Limoges|45.834|1.248
+Monflanquin|44.531|0.767
+Monpazier|44.682|0.894
+Mont-de-Marsan|43.89|-0.497
+Montignac|45.066|1.161
+Nérac|44.136|0.338
+Niort|46.323|-0.459
+Oloron-Sainte-Marie|43.194|-0.611
+Pau|43.311|-0.356
+Périgueux|45.187|0.714
+Rochefort|45.943|-0.968
+Royan|45.628|-1.032
+Saint-Émilion|44.893|-0.156
+Saint-Léonard-de-Noblat|45.837|1.49
+Saint-Martin-de-Ré|46.203|-1.367
+Saint-Savin|46.566|0.864
+Saintes|45.747|-0.635
+San Juan de Luz|43.389|-1.663
+San Juan Pie de Puerto|43.165|-1.237
+Thouars|46.981|-0.212
+Tulle|45.266|1.772
+Turenne|45.054|1.582
+Uzerche|45.425|1.563`,
+  "Occitania": `+Albi|43.93|2.148
++Carcasona|43.207|2.36
++Conques|44.599|2.397
++Montpellier|43.611|3.876
++Nimes|43.837|4.358
++Rocamadour|44.8|1.619
++Toulouse|43.604|1.444
+Agde|43.311|3.476
+Aigues-Mortes|43.567|4.191
+Alès|44.125|4.081
+Anduze|44.055|3.985
+Auch|43.646|0.589
+Beaucaire|43.808|4.644
+Belcastel|44.388|2.336
+Béziers|43.341|3.214
+Cahors|44.449|1.437
+Castelnaudary|43.318|1.953
+Castres|43.605|2.241
+Cauterets|42.889|-0.114
+Céret|42.485|2.748
+Collioure|42.525|3.082
+Condom|43.958|0.372
+Cordes-sur-Ciel|44.067|1.95|3
+Elne|42.604|2.972
+Estaing|44.555|2.672
+Figeac|44.609|2.032
+Foix|42.965|1.607
+Gaillac|43.902|1.897
+La Couvertoirade|43.913|3.315
+Lagrasse|43.091|2.619
+Lauzerte|44.256|1.138
+Lectoure|43.934|0.621
+Limoux|43.055|2.222
+Lodève|43.732|3.32
+Lourdes|43.095|-0.046
+Martel|44.937|1.609
+Mende|44.522|3.5
+Millau|44.1|3.079
+Mirepoix|43.088|1.874
+Moissac|44.105|1.085
+Montauban|44.018|1.354
+Najac|44.22|1.979
+Narbona|43.184|3.001
+Pamiers|43.117|1.611
+Perpiñán|42.698|2.895
+Pézenas|43.46|3.423
+Prades|42.618|2.422
+Rodez|44.353|2.573
+Saint-Bertrand-de-Comminges|43.027|0.571
+Saint-Cirq-Lapopie|44.465|1.67
+Saint-Gilles|43.677|4.43
+Saint-Guilhem-le-Désert|43.734|3.549
+Sète|43.403|3.693
+Souillac|44.898|1.474
+Tarbes|43.234|0.071
+Uzès|44.013|4.42
+Villefranche-de-Conflent|42.587|2.367
+Villefranche-de-Rouergue|44.352|2.037`,
+  "Provenza-Alpes-Costa Azul": `+Aix-en-Provence|43.528|5.45
++Arlés|43.677|4.63
++Aviñón|43.949|4.806
++Cannes|43.551|7.013
++Marsella|43.296|5.37|3
++Niza|43.696|7.274
+Antibes|43.581|7.125
+Apt|43.876|5.396
+Bonnieux|43.824|5.308
+Bormes-les-Mimosas|43.152|6.342
+Briançon|44.9|6.642
+Cagnes-sur-Mer|43.663|7.148
+Carpentras|44.055|5.048
+Cassis|43.216|5.538
+Castellane|43.286|5.383
+Digne-les-Bains|44.093|6.232
+Draguignan|43.537|6.465
+Embrun|44.564|6.495
+Entrevaux|43.95|6.811
+Èze|43.728|7.362
+Fontaine-de-Vaucluse|43.922|5.127
+Forcalquier|43.959|5.779
+Fréjus|43.433|6.736|3
+Gap|44.559|6.079
+Gordes|43.913|5.199
+Grasse|43.658|6.925
+Grimaud|43.273|6.522
+Hyères|43.12|6.129
+L'Isle-sur-la-Sorgue|43.92|5.051
+La Ciotat|43.175|5.604
+Les Baux-de-Provence|43.744|4.795
+Lourmarin|43.764|5.363
+Manosque|43.829|5.787
+Martigues|43.407|5.055
+Ménerbes|43.832|5.206
+Menton|43.776|7.504
+Moustiers-Sainte-Marie|43.846|6.222
+Orange|44.138|4.81
+Pernes-les-Fontaines|43.998|5.059
+Roussillon|43.902|5.293
+Saint-Paul-de-Vence|43.7|7.117|3
+Saint-Rémy-de-Provence|43.788|4.832
+Saint-Tropez|43.268|6.641
+Saintes-Maries-de-la-Mer|43.452|4.429
+Salon-de-Provence|43.642|5.095
+Sisteron|44.19|5.946
+Tarascon|43.806|4.66
+Toulon|43.124|5.928
+Vaison-la-Romaine|44.239|5.075
+Vence|43.722|7.112
+Villefranche-sur-Mer|43.704|7.311`,
+  "Córcega": `+Ajaccio|41.919|8.738
++Bonifacio|41.387|9.157
+Bastia|42.702|9.451
+Calvi|42.566|8.757
+Cargèse|42.136|8.596
+Corte|42.31|9.149
+L'Île-Rousse|42.634|8.938
+Piana|42.238|8.637
+Porto-Vecchio|41.591|9.28
+Propriano|41.676|8.904
+Saint-Florent|42.681|9.304
+Sant'Antonino|42.589|8.904
+Sartène|41.617|8.983|3`
+};
+// Estados Unidos, por zonas; el último campo es el estado
+const DESTINOS_US = {
+  "Nueva York y Atlántico Medio": `+Buffalo|42.886|-78.878||Nueva York
++Filadelfia|39.952|-75.158|3|Pensilvania
+*Nueva York|40.745|-73.985|6|Nueva York
++Pittsburgh|40.441|-79.996||Pensilvania
+Albany|42.653|-73.756||Nueva York
+Atlantic City|39.364|-74.423||Nueva Jersey
+Bethlehem|40.626|-75.371||Pensilvania
+Cape May|38.935|-74.906||Nueva Jersey
+Cooperstown|42.7|-74.924||Nueva York
+Dover|39.158|-75.524||Delaware
+Gettysburg|39.831|-77.231||Pensilvania
+Harrisburg|40.274|-76.884||Pensilvania
+Hershey|40.286|-76.65||Pensilvania
+Hoboken|40.744|-74.032||Nueva Jersey
+Hudson|42.253|-73.791||Nueva York
+Ithaca|42.441|-76.497||Nueva York
+Jim Thorpe|40.876|-75.732||Pensilvania
+Kingston|41.927|-73.997||Nueva York
+Lake Placid|44.28|-73.982||Nueva York
+Lancaster|40.038|-76.305||Pensilvania
+Lewes|38.775|-75.139||Delaware
+Morristown|40.797|-74.481||Nueva Jersey
+New Castle|39.66|-75.564||Delaware
+Newark|40.736|-74.172||Nueva Jersey
+Niagara Falls|43.094|-79.057||Nueva York
+Princeton|40.349|-74.659||Nueva Jersey
+Rochester|43.155|-77.616||Nueva York
+Saratoga Springs|43.083|-73.785||Nueva York
+Sleepy Hollow|41.086|-73.859||Nueva York
+Syracuse|43.048|-76.147||Nueva York
+Ticonderoga|43.849|-73.424||Nueva York
+Trenton|40.217|-74.743||Nueva Jersey
+Valley Forge|40.102|-75.461||Pensilvania
+West Point|41.392|-73.956||Nueva York
+Wilmington|39.746|-75.547||Delaware
+York|39.963|-76.728||Pensilvania`,
+  "Washington, Virginia y Maryland": `+Alexandria|38.805|-77.047||Virginia
++Annapolis|38.979|-76.492||Maryland
++Baltimore|39.29|-76.612||Maryland
++Washington|38.89|-77.03|3|Distrito de Columbia
++Williamsburg|37.271|-76.707||Virginia
+Arlington|38.881|-77.104||Virginia
+Charleston|38.35|-81.633||Virginia Occidental
+Charlottesville|38.029|-78.477||Virginia
+Frederick|39.414|-77.41||Maryland
+Fredericksburg|38.303|-77.46||Virginia
+Harpers Ferry|39.323|-77.73||Virginia Occidental
+Leesburg|39.116|-77.564||Virginia
+Lexington|37.784|-79.443||Virginia
+Norfolk|36.847|-76.285||Virginia
+Ocean City|38.337|-75.085||Maryland
+Richmond|37.554|-77.46||Virginia
+Roanoke|37.271|-79.941||Virginia
+St. Michaels|38.785|-76.224||Maryland
+Staunton|38.15|-79.073||Virginia
+Virginia Beach|36.853|-75.978||Virginia
+Wheeling|40.064|-80.721||Virginia Occidental
+Winchester|39.186|-78.163||Virginia
+Yorktown|37.239|-76.509||Virginia`,
+  "Nueva Inglaterra": `+Boston|42.359|-71.06|3|Massachusetts
++Newport|41.49|-71.313||Rhode Island
++Portland (Maine)|43.657|-70.259||Maine
++Salem|42.52|-70.895||Massachusetts
+Augusta|44.311|-69.779||Maine
+Bangor|44.799|-68.773||Maine
+Bar Harbor|44.388|-68.204||Maine
+Bath|43.911|-69.821||Maine
+Bennington|42.878|-73.197||Vermont
+Bristol|41.677|-71.266||Rhode Island
+Burlington|44.476|-73.212||Vermont
+Cambridge|42.375|-71.106||Massachusetts
+Camden|44.21|-69.065||Maine
+Concord|42.46|-71.349||Massachusetts
+Concord (Nuevo Hampshire)|43.208|-71.538||Nuevo Hampshire
+Edgartown|41.389|-70.513||Massachusetts
+Essex|41.353|-72.391||Connecticut
+Gloucester|42.614|-70.663||Massachusetts
+Hanover|43.702|-72.29||Nuevo Hampshire
+Hartford|41.764|-72.685||Connecticut
+Kennebunkport|43.362|-70.477||Maine
+Lexington (Massachusetts)|42.447|-71.225||Massachusetts
+Lowell|42.633|-71.316|3|Massachusetts
+Montpelier|44.26|-72.575||Vermont
+Mystic|41.354|-71.966||Connecticut
+Nantucket|41.283|-70.1||Massachusetts
+New Bedford|41.635|-70.927||Massachusetts
+New Haven|41.308|-72.928||Connecticut
+New London|41.356|-72.1||Connecticut
+Newburyport|42.813|-70.877||Massachusetts
+Northampton|42.325|-72.641||Massachusetts
+Plymouth|41.958|-70.667||Massachusetts
+Portsmouth|43.077|-70.758||Nuevo Hampshire
+Providence|41.824|-71.413||Rhode Island
+Provincetown|42.053|-70.186||Massachusetts
+Quincy|42.253|-71.002||Massachusetts
+Springfield|42.102|-72.59||Massachusetts
+Stowe|44.465|-72.685||Vermont
+Woodstock|43.624|-72.518||Vermont`,
+  "Sur": `+Atlanta|33.749|-84.388||Georgia
++Charleston (Carolina del Sur)|32.776|-79.933||Carolina del Sur
++Memphis|35.15|-90.049||Tennessee
++Nashville|36.166|-86.784||Tennessee
++Nueva Orleans|29.957|-90.064|3|Luisiana
++Savannah|32.084|-81.1||Georgia
+Asheville|35.601|-82.554||Carolina del Norte
+Athens|33.961|-83.378||Georgia
+Augusta (Georgia)|33.471|-81.975||Georgia
+Bardstown|37.809|-85.467||Kentucky
+Baton Rouge|30.443|-91.188||Luisiana
+Beaufort|32.432|-80.67||Carolina del Sur
+Beaufort (Carolina del Norte)|34.718|-76.662||Carolina del Norte
+Biloxi|30.396|-88.885||Misisipi
+Birmingham|33.521|-86.802||Alabama
+Charlotte|35.227|-80.843||Carolina del Norte
+Chattanooga|35.046|-85.31||Tennessee
+Columbia|34.001|-81.035||Carolina del Sur
+Columbus|32.461|-84.988||Georgia
+Dahlonega|34.533|-83.985||Georgia
+Durham|35.994|-78.899||Carolina del Norte
+Edenton|36.058|-76.608||Carolina del Norte
+Eureka Springs|36.401|-93.738||Arkansas
+Fort Smith|35.386|-94.399||Arkansas
+Frankfort|38.201|-84.873||Kentucky
+Franklin|35.925|-86.869||Tennessee
+Gatlinburg|35.715|-83.512||Tennessee
+Georgetown|33.377|-79.294||Carolina del Sur
+Greenville|34.853|-82.394||Carolina del Sur
+Hot Springs|34.504|-93.055||Arkansas
+Huntsville|34.73|-86.586||Alabama
+Jackson|32.299|-90.185||Misisipi
+Knoxville|35.961|-83.921||Tennessee
+Lafayette|30.224|-92.02||Luisiana
+Lexington (Kentucky)|37.989|-84.478||Kentucky
+Little Rock|34.746|-92.29||Arkansas
+Louisville|38.254|-85.759||Kentucky
+Macon|32.841|-83.632||Georgia
+Mobile|30.694|-88.043||Alabama
+Montgomery|32.367|-86.3|3|Alabama
+Natchez|31.56|-91.403||Misisipi
+Natchitoches|31.761|-93.086||Luisiana
+New Bern|35.108|-77.044||Carolina del Norte
+Oxford (Misisipi)|34.367|-89.519||Misisipi
+Raleigh|35.772|-78.639||Carolina del Norte
+Selma|32.407|-87.021||Alabama
+Shreveport|32.525|-93.75||Luisiana
+St. Francisville|30.78|-91.376||Luisiana
+Tupelo|34.258|-88.705||Misisipi
+Tuscumbia|34.731|-87.703||Alabama
+Vicksburg|32.353|-90.878||Misisipi
+Wilmington (Carolina del Norte)|34.236|-77.946||Carolina del Norte
+Winston-Salem|36.1|-80.244||Carolina del Norte`,
+  "Florida": `+Key West|24.555|-81.782||Florida
++Miami|25.783|-80.14|6|Florida
++Orlando|28.538|-81.379||Florida
++St. Augustine|29.895|-81.314||Florida
+Cedar Key|29.139|-83.035||Florida
+Coral Gables|25.721|-80.268||Florida
+DeLand|29.028|-81.303||Florida
+Fernandina Beach|30.67|-81.463||Florida
+Fort Lauderdale|26.122|-80.143||Florida
+Fort Myers|26.622|-81.841||Florida
+Jacksonville|30.332|-81.656||Florida
+Miami Beach|25.791|-80.13||Florida
+Naples|26.142|-81.796||Florida
+Palm Beach|26.706|-80.036||Florida
+Pensacola|30.421|-87.217||Florida
+Sarasota|27.336|-82.531||Florida
+St. Petersburg|27.771|-82.679||Florida
+Tallahassee|30.438|-84.281||Florida
+Tampa|27.948|-82.458||Florida
+Tarpon Springs|28.146|-82.757||Florida
+Winter Park|28.6|-81.339|3|Florida`,
+  "Texas y Oklahoma": `+Austin|30.267|-97.743||Texas
++Dallas|32.783|-96.807||Texas
++Houston|29.763|-95.363||Texas
++San Antonio|29.424|-98.494||Texas
+Amarillo|35.222|-101.831||Texas
+Bartlesville|36.747|-95.981||Oklahoma
+Brownsville|25.902|-97.498||Texas
+Corpus Christi|27.801|-97.396||Texas
+El Paso|31.759|-106.487||Texas
+Fort Worth|32.725|-97.321||Texas
+Fredericksburg (Texas)|30.275|-98.872||Texas
+Galveston|29.301|-94.798||Texas
+Goliad|28.668|-97.388||Texas
+Guthrie|35.879|-97.425||Oklahoma
+Jefferson|32.757|-94.345||Texas
+Laredo|27.506|-99.507||Texas
+Marfa|30.31|-104.021||Texas
+New Braunfels|29.703|-98.124||Texas
+Oklahoma City|35.468|-97.516||Oklahoma
+San Angelo|31.464|-100.437||Texas
+Tulsa|36.154|-95.993||Oklahoma
+Waco|31.549|-97.147||Texas`,
+  "Medio Oeste": `+Chicago|41.882|-87.626|3|Illinois
++Detroit|42.331|-83.046||Míchigan
++Monte Rushmore|43.88|-103.456||Dakota del Sur
++San Luis|38.627|-90.198||Misuri
+Abilene|38.917|-97.214||Kansas
+Ann Arbor|42.278|-83.741||Míchigan
+Bayfield|46.811|-90.818||Wisconsin
+Bismarck|46.808|-100.784||Dakota del Norte
+Bloomington|39.165|-86.526||Indiana
+Cincinnati|39.127|-84.514||Ohio
+Cleveland|41.499|-81.695||Ohio
+Columbus (Indiana)|39.201|-85.921||Indiana
+Columbus (Ohio)|39.961|-82.999||Ohio
+Custer|43.767|-103.599||Dakota del Sur
+Davenport|41.524|-90.578||Iowa
+Dayton|39.759|-84.192||Ohio
+Deadwood|44.377|-103.73||Dakota del Sur
+Dearborn|42.322|-83.176||Míchigan
+Des Moines|41.6|-93.609||Iowa
+Dodge City|37.753|-100.017||Kansas
+Dubuque|42.501|-90.665||Iowa
+Duluth|46.783|-92.107|3|Minnesota
+Evanston|42.041|-87.69||Illinois
+Fargo|46.877|-96.79||Dakota del Norte
+Galena|42.417|-90.429|3|Illinois
+Grand Rapids|42.963|-85.668||Míchigan
+Green Bay|44.519|-88.02||Wisconsin
+Hannibal|39.708|-91.359||Misuri
+Holland|42.788|-86.109||Míchigan
+Independence|39.091|-94.415||Misuri
+Indianápolis|39.768|-86.158||Indiana
+Iowa City|41.661|-91.53||Iowa
+Jefferson City|38.577|-92.174||Misuri
+Kansas City|39.1|-94.579||Misuri
+Lawrence|38.972|-95.235||Kansas
+Lincoln|40.8|-96.667|3|Nebraska
+Mackinac Island|45.85|-84.617|3|Míchigan
+Madison|43.073|-89.401||Wisconsin
+Marietta|39.415|-81.455||Ohio
+Medora|46.914|-103.524||Dakota del Norte
+Milwaukee|43.039|-87.906||Wisconsin
+Minneapolis|44.98|-93.264||Minnesota
+Nauvoo|40.55|-91.385|3|Illinois
+New Harmony|38.13|-87.935||Indiana
+Oak Park|41.885|-87.784||Illinois
+Omaha|41.256|-95.94||Nebraska
+Pella|41.408|-92.916||Iowa
+Racine|42.726|-87.783||Wisconsin
+Rapid City|44.081|-103.231||Dakota del Sur
+Red Wing|44.562|-92.534||Minnesota
+Saint Paul|44.944|-93.093||Minnesota
+Saugatuck|42.655|-86.202||Míchigan
+Sioux Falls|43.544|-96.728||Dakota del Sur
+South Bend|41.683|-86.25|3|Indiana
+Spring Green|43.175|-90.068||Wisconsin
+Springfield (Illinois)|39.802|-89.644||Illinois
+St. Joseph|39.769|-94.847||Misuri
+Ste. Genevieve|37.981|-90.042||Misuri
+Stillwater|45.056|-92.806||Minnesota
+Toledo (Ohio)|41.664|-83.555||Ohio
+Topeka|39.048|-95.678||Kansas
+Traverse City|44.763|-85.621||Míchigan
+Wichita|37.692|-97.338||Kansas`,
+  "Montañas Rocosas": `+Denver|39.739|-104.985||Colorado
++Salt Lake City|40.761|-111.891||Utah
++Yellowstone (Old Faithful)|44.46|-110.829||Wyoming
+Aspen|39.191|-106.817||Colorado
+Boise|43.614|-116.204||Idaho
+Boulder|40.015|-105.271||Colorado
+Bozeman|45.68|-111.039||Montana
+Butte|46.004|-112.535||Montana
+Cheyenne|41.14|-104.82||Wyoming
+Cody|44.526|-109.056||Wyoming
+Coeur d'Alene|47.678|-116.781||Idaho
+Colorado Springs|38.834|-104.821||Colorado
+Durango|37.275|-107.88||Colorado
+Estes Park|40.377|-105.522||Colorado
+Georgetown (Colorado)|39.706|-105.698||Colorado
+Helena|46.593|-112.036||Montana
+Jackson (Wyoming)|43.48|-110.762||Wyoming
+Laramie|41.311|-105.591||Wyoming
+Leadville|39.251|-106.293||Colorado
+Manitou Springs|38.86|-104.917||Colorado
+Mesa Verde|37.167|-108.473||Colorado
+Missoula|46.872|-113.994||Montana
+Moab|38.573|-109.55||Utah
+Ogden|41.223|-111.974||Utah
+Park City|40.646|-111.498||Utah
+Provo|40.234|-111.659||Utah
+Silverton|37.812|-107.665||Colorado
+Springdale|37.189|-112.999||Utah
+St. George|37.104|-113.584||Utah
+Telluride|37.938|-107.812||Colorado
+Virginia City|45.294|-111.946||Montana
+Wallace|47.474|-115.928||Idaho`,
+  "Suroeste": `+Gran Cañón|36.046|-112.154||Arizona
++Las Vegas|36.113|-115.174|6|Nevada
++Santa Fe|35.687|-105.938||Nuevo México
+Acoma Pueblo|34.897|-107.582||Nuevo México
+Albuquerque|35.084|-106.651||Nuevo México
+Bisbee|31.448|-109.928||Arizona
+Boulder City|35.979|-114.832||Nevada
+Carson City|39.164|-119.767||Nevada
+Flagstaff|35.198|-111.651||Arizona
+Jerome|34.749|-112.114||Arizona
+Las Cruces|32.312|-106.778||Nuevo México
+Lincoln (Nuevo México)|33.492|-105.384||Nuevo México
+Los Alamos|35.888|-106.307||Nuevo México
+Page|36.915|-111.456||Arizona
+Phoenix|33.448|-112.074||Arizona
+Prescott|34.54|-112.469||Arizona
+Reno|39.53|-119.814||Nevada
+Roswell|33.394|-104.525||Nuevo México
+Scottsdale|33.509|-111.899||Arizona
+Sedona|34.87|-111.761||Arizona
+Silver City|32.77|-108.28||Nuevo México
+Taos|36.407|-105.573||Nuevo México
+Tombstone|31.713|-110.068||Arizona
+Tucson|32.222|-110.927||Arizona
+Virginia City (Nevada)|39.31|-119.65||Nevada
+Williams|35.249|-112.191||Arizona`,
+  "California": `+Los Ángeles|34.052|-118.245|6|California
++Monterey|36.6|-121.895||California
++San Diego|32.716|-117.165||California
++San Francisco|37.795|-122.41|6|California
++Santa Bárbara|34.421|-119.698||California
++Yosemite|37.746|-119.588||California
+Anaheim|33.835|-117.915||California
+Berkeley|37.872|-122.273||California
+Beverly Hills|34.074|-118.4||California
+Bodie|38.212|-119.012||California
+Carmel|36.555|-121.923||California
+Columbia (California)|38.036|-120.401||California
+Coronado|32.686|-117.183||California
+Eureka|40.802|-124.164||California
+Ferndale|40.576|-124.264||California
+Laguna Beach|33.542|-117.783||California
+Long Beach|33.767|-118.189||California
+Malibú|34.026|-118.78||California
+Mendocino|39.307|-123.799||California
+Napa|38.297|-122.285||California
+Nevada City|39.262|-121.018||California
+Oakland|37.804|-122.271||California
+Ojai|34.448|-119.243||California
+Palm Springs|33.83|-116.545||California
+Palo Alto|37.442|-122.143||California
+Pasadena|34.148|-118.144||California
+Riverside|33.953|-117.396||California
+Sacramento|38.582|-121.494||California
+San José|37.339|-121.895||California
+San Juan Capistrano|33.502|-117.662||California
+San Luis Obispo|35.283|-120.66||California
+San Simeon|35.683|-121.168||California
+Santa Cruz|36.974|-122.031||California
+Santa Mónica|34.02|-118.491||California
+Sausalito|37.859|-122.485||California
+Solvang|34.596|-120.138||California
+Sonoma|38.292|-122.458||California
+Truckee|39.328|-120.183|3|California
+Ventura|34.278|-119.293||California`,
+  "Noroeste": `+Portland|45.523|-122.676||Oregón
++Seattle|47.606|-122.332||Washington
+Ashland|42.195|-122.71||Oregón
+Astoria|46.188|-123.831||Oregón
+Baker City|44.775|-117.834||Oregón
+Bellingham|48.76|-122.488||Washington
+Bend|44.058|-121.315||Oregón
+Eugene|44.052|-123.087||Oregón
+Hood River|45.705|-121.522||Oregón
+Jacksonville (Oregón)|42.313|-122.967||Oregón
+Leavenworth|47.596|-120.662||Washington
+Olympia|47.045|-122.902||Washington
+Port Townsend|48.117|-122.761||Washington
+Salem (Oregón)|44.943|-123.035||Oregón
+Spokane|47.66|-117.429||Washington
+Tacoma|47.253|-122.444||Washington
+Vancouver (Washington)|45.639|-122.662||Washington
+Walla Walla|46.065|-118.343||Washington`,
+  "Alaska y Hawái": `+Honolulu|21.305|-157.858|6|Hawái
+Anchorage|61.218|-149.9||Alaska
+Fairbanks|64.838|-147.716||Alaska
+Hanalei|22.205|-159.502||Hawái
+Hilo|19.73|-155.091||Hawái
+Juneau|58.302|-134.42||Alaska
+Kailua-Kona|19.64|-155.999||Hawái
+Ketchikan|55.342|-131.648||Alaska
+Lahaina|20.875|-156.68||Hawái
+Pearl Harbor|21.367|-157.939||Hawái
+Seward|60.104|-149.444||Alaska
+Sitka|57.053|-135.331||Alaska
+Skagway|59.458|-135.314||Alaska
+Volcano|19.443|-155.234||Hawái`
+};
 // Países con apartado propio, repartidos en zonas
-const DESTINOS_PAIS = { 'España': DESTINOS_ES, 'Italia': DESTINOS_IT };
+const DESTINOS_PAIS = { 'España': DESTINOS_ES, 'Italia': DESTINOS_IT, 'Francia': DESTINOS_FR, 'Estados Unidos': DESTINOS_US };
 const BIB_REGIONES = [...Object.keys(DESTINOS_PAIS), ...Object.keys(DESTINOS)];
 const BIB = { lista: [], indice: [], tab: 'top', zona: '', max: 80, abierta: null };
 for (const [pais, zonas] of Object.entries(DESTINOS_PAIS)) for (const [zona, txt] of Object.entries(zonas)) for (const l of txt.split('\n')) {
-  const [n, lat, lon, radio] = l.split('|');
-  BIB.lista.push({ nombre: n.replace(/^[*+]/, ''), top: n[0] === '*', destaca: /^[*+]/.test(n), pais, zona, region: pais, lat: +lat, lon: +lon, radio: +radio || 0, pocoSv: false });
+  const [n, lat, lon, radio, estado] = l.split('|');
+  BIB.lista.push({ nombre: n.replace(/^[*+]/, ''), top: n[0] === '*', destaca: /^[*+]/.test(n), pais, zona, estado: estado || '', region: pais, lat: +lat, lon: +lon, radio: +radio || 0, pocoSv: false });
 }
 for (const [region, txt] of Object.entries(DESTINOS)) for (const l of txt.split('\n')) {
   const [n, pais, lat, lon, radio, x] = l.split('|');
@@ -6417,11 +7203,11 @@ function pintarBiblio() {
   }
   caja.innerHTML = '';
   const mias = !q && BIB.tab === 'mias';
-  const l = mias ? BIB.indice : BIB.lista.filter(c => q ? sinTildes(c.nombre + ' ' + (c.zona || '') + ' ' + c.pais).includes(q) : BIB.tab === 'top' ? c.top : enEs ? c.region === BIB.tab && (BIB.zona ? c.zona === BIB.zona : c.destaca) : c.region === BIB.tab);
+  const l = mias ? BIB.indice : BIB.lista.filter(c => q ? sinTildes(c.nombre + ' ' + (c.zona || '') + ' ' + (c.estado || '') + ' ' + c.pais + (c.pais === 'Estados Unidos' ? ' EEUU EE. UU. USA' : '')).includes(q) : BIB.tab === 'top' ? c.top : enEs ? c.region === BIB.tab && (BIB.zona ? c.zona === BIB.zona : c.destaca) : c.region === BIB.tab);
   for (const c of l) {
     const d = document.createElement('div'), b = document.createElement('button'), n = document.createElement('b'), s = document.createElement('small');
     d.className = 'destino'; b.type = 'button'; b.className = 'ir'; b.dataset.clave = c.clave || bibClave(c); n.textContent = c.nombre;
-    s.textContent = mias ? c.resumen : (c.zona ? (enEs ? c.zona : c.zona + ', ' + c.pais) : c.pais) + (guard.has(bibClave(c)) ? ' · guardada' : '') + (c.pocoSv ? ' · poco Street View' : '');
+    s.textContent = mias ? c.resumen : (c.zona ? (c.estado || c.zona) + (enEs ? '' : ', ' + c.pais) : c.pais) + (guard.has(bibClave(c)) ? ' · guardada' : '') + (c.pocoSv ? ' · poco Street View' : '');
     b.appendChild(n); b.appendChild(s); b.addEventListener('click', () => bibViajar(c)); d.appendChild(b);
     if (mias) {
       const x = document.createElement('button'); x.type = 'button'; x.className = 'quitar'; x.textContent = '×'; x.setAttribute('aria-label', 'Quitar ' + c.nombre + ' de las guardadas');
