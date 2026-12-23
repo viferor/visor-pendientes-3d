@@ -495,7 +495,10 @@ await test('MD2', 'Mando: la flecha elige el botón más cercano y alineado', ()
 
 await test('BD1', 'Destinos: la lista es coherente y sin repetidos', () => {
   const { a } = abrir(), l = a.BIB.lista;
-  eq(l.length, 206, 'destinos'); eq(new Set(l.map(a.bibClave)).size, 206, 'sin repetir sitio');
+  eq(new Set(l.map(a.bibClave)).size, l.length, 'sin repetir sitio');
+  const es = l.filter(c => c.region === 'España'); eq(es.length, 624, 'España'); eq(l.length, 804, 'en total');
+  eq(new Set(es.map(c => c.zona)).size, 18, 'comunidades'); eq(new Set(es.map(c => c.nombre)).size > 620, true, 'nombres');
+  for (const c of es) assert(c.zona === 'Canarias' ? c.lat > 27 && c.lat < 29.5 && c.lon < -13 : c.lat > 35 && c.lat < 43.9 && c.lon > -9.4 && c.lon < 4.4, 'fuera de España: ' + JSON.stringify(c));
   for (const c of l) assert(c.nombre && c.pais && Math.abs(c.lat) < 70 && Math.abs(c.lon) <= 180 && [0, 3, 6].includes(c.radio), JSON.stringify(c));
 });
 await test('BD2', 'Destinos: la primera vez crea la ruta y la siguiente la abre sin pedir nada', async () => {
@@ -512,4 +515,10 @@ await test('BD2', 'Destinos: la primera vez crea la ruta y la siguiente la abre 
   eq(a.S.visitas.map(v => v.id).join(), n, 'mismos monumentos'); eq(a.S.pts.length, pts, 'misma ruta');
   assert(!pedidas.some(u => /wikidata|routing/.test(u)), 'sin volver a calcular');
   await a.bibBorrar(a.bibClave(c)); eq(a.BIB.indice.length, 0, 'se puede quitar');
+});
+
+await test('BD3', 'Destinos: en un pueblo con pocos monumentos se buscan también los que no tienen artículo', async () => {
+  const minimos = [], { a } = abrir(u => { u = decodeURIComponent(String(u)); const m = /\?n>=(\d)/.exec(u); if (m) { minimos.push(+m[1]); return wikidata(+m[1] ? GRANADA.slice(1, 3) : GRANADA); } return red(u); });
+  const l = await a.buscarMonumentos({ lat: 37.1764, lon: -3.5991 }, 3, 12);
+  eq(minimos.join(), '4,1,0', 'baja el listón'); assert(l.length >= 5, 'más monumentos: ' + l.length);
 });

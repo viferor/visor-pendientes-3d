@@ -40,7 +40,7 @@ un punto y guardar el mapa de una ruta para usarla sin cobertura.
 
 ### Destinos del mundo
 
-- Botón «Destinos del mundo»: 206 ciudades por regiones, buscador y «Sorpréndeme». Es una selección propia, sin puntuaciones.
+- Botón «Destinos del mundo»: 804 destinos por regiones (624 en España, por comunidades autónomas), buscador y «Sorpréndeme». Es una selección propia, sin puntuaciones.
 - Al elegir una se crea la ruta con las opciones de «Ruta turística» (la primera vez hace falta conexión) y queda guardada
   en el equipo, hasta 80; desde entonces se abre al instante. También se guardan las creadas con el buscador.
 
