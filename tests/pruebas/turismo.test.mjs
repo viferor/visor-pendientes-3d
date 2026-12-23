@@ -492,3 +492,24 @@ await test('MD2', 'Mando: la flecha elige el botón más cercano y alineado', ()
   eq(a.mandoElegir(de, l, 'ArrowRight'), 0, 'derecha'); eq(a.mandoElegir(de, l, 'ArrowDown'), 2, 'abajo');
   eq(a.mandoElegir(de, l, 'ArrowLeft'), 4, 'izquierda'); eq(a.mandoElegir(de, l, 'ArrowUp'), null, 'arriba no hay nada');
 });
+
+await test('BD1', 'Destinos: la lista es coherente y sin repetidos', () => {
+  const { a } = abrir(), l = a.BIB.lista;
+  eq(l.length, 206, 'destinos'); eq(new Set(l.map(a.bibClave)).size, 206, 'sin repetir sitio');
+  for (const c of l) assert(c.nombre && c.pais && Math.abs(c.lat) < 70 && Math.abs(c.lon) <= 180 && [0, 3, 6].includes(c.radio), JSON.stringify(c));
+});
+await test('BD2', 'Destinos: la primera vez crea la ruta y la siguiente la abre sin pedir nada', async () => {
+  const pedidas = [], { app, a } = abrir(u => { pedidas.push(String(u)); return red(u); }); await arrancada(a);
+  const c = a.BIB.lista.find(x => x.nombre === 'Granada');
+  await a.bibViajar(c);
+  assert(/Granada turística/.test(a.S.name) && a.S.visitas.length > 1, 'ruta creada: ' + a.S.name);
+  assert(!pedidas.some(u => /nominatim/.test(u)), 'no hace falta buscar la ciudad');
+  for (let i = 0; i < 40 && !a.BIB.indice.length; i++) await new Promise(r => setTimeout(r, 25));
+  eq(a.BIB.indice.length, 1, 'guardada');
+  const n = a.S.visitas.map(v => v.id).join(), pts = a.S.pts.length; pedidas.length = 0;
+  await a.loadTrack('Otro', [{ lat: 37, lon: -3, ele: 1 }, { lat: 37.01, lon: -3, ele: 1 }], false, '');
+  await a.bibViajar(c);
+  eq(a.S.visitas.map(v => v.id).join(), n, 'mismos monumentos'); eq(a.S.pts.length, pts, 'misma ruta');
+  assert(!pedidas.some(u => /wikidata|routing/.test(u)), 'sin volver a calcular');
+  await a.bibBorrar(a.bibClave(c)); eq(a.BIB.indice.length, 0, 'se puede quitar');
+});

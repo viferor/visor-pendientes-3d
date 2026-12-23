@@ -343,6 +343,25 @@ body.sin-datos #live{display:none}
 /* Con el mando a distancia, el botón elegido tiene que verse desde el sofá */
 body.mando :focus{outline:3px solid var(--paint) !important;outline-offset:3px !important;box-shadow:0 0 0 7px rgba(0,0,0,.55) !important}
 body.mando .btn.primary:focus,body.mando #playBtn:focus,body.mando .on:focus{outline-color:#fff !important}
+#biblio{position:absolute;inset:0;z-index:50;display:flex;flex-direction:column;gap:12px;background:var(--panel-solid);
+  padding:calc(14px + var(--safe-area-inset-top, env(safe-area-inset-top,0px))) 16px calc(12px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom,0px)))}
+#biblio[hidden]{display:none}
+#biblio .cab{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#biblio h2{margin:0;font:700 22px/1.1 var(--display);color:var(--text);text-transform:none;letter-spacing:0;flex:1 1 auto}
+#biblio .cab .btn{flex:none}
+#biblioBuscar{flex:1 1 180px;min-width:0;max-width:340px;box-sizing:border-box;padding:9px 11px;font:15px var(--body);color:var(--text);background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:8px}
+#biblioTabs{display:flex;gap:8px;overflow-x:auto;flex:none;padding:6px}
+#biblioTabs .btn{flex:none;white-space:nowrap}
+#biblioLista{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;overflow:auto;padding:8px;align-content:start;flex:1;min-height:0}
+#biblio .destino{display:flex;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.04)}
+#biblio .destino button{border:0;background:none;color:var(--text);font:inherit;cursor:pointer;border-radius:9px}
+#biblio .ir{flex:1;min-width:0;text-align:left;padding:12px 14px;min-height:62px}
+#biblio .ir:hover{background:rgba(255,255,255,.07)}
+#biblio .ir b{display:block;font:600 16px/1.2 var(--body)}
+#biblio .ir small{display:block;margin-top:4px;font-size:12px;line-height:1.3;color:var(--muted)}
+#biblio .quitar{flex:none;width:44px;font-size:20px;color:var(--muted)}
+#biblioVacio{margin:0;flex:none}
+@media (max-width:640px){ #biblio h2{flex:1 1 55%} #biblioCerrar{order:1} #biblioBuscar,#biblioAzar{order:2} #biblioBuscar{max-width:none} }
 #mandoLista{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:60;display:flex;flex-direction:column;gap:8px;max-height:84%;overflow:auto;min-width:300px;padding:14px;background:var(--panel-solid);border:1px solid var(--line);border-radius:12px}
 #mandoLista[hidden],#mandoAyuda[hidden]{display:none}
 #mandoAyuda{position:absolute;left:50%;top:18px;transform:translateX(-50%);z-index:40;padding:10px 16px;border-radius:10px;background:rgba(13,18,16,.92);color:#fff;font:600 15px var(--body);white-space:nowrap}
@@ -428,6 +447,7 @@ body.layout .movable *{pointer-events:none}
       <button class="btn" id="startDraw" type="button">Dibujar ruta</button>
       <button class="btn" id="fit" type="button" title="Encuadrar el recorrido">Encuadrar</button>
       <button class="btn" id="startTour" type="button">Ruta turística</button>
+      <button class="btn" id="abrirBiblio" type="button" style="flex-basis:100%">Destinos del mundo</button>
     </div>
 
     <div id="tourTools" class="box" hidden>
@@ -767,6 +787,17 @@ body.layout .movable *{pointer-events:none}
 
 <div id="mandoAyuda" hidden>OK pausa y sigue · ◀ ▶ avanzar · ▲ ▼ botones · Atrás vuelve al mapa</div>
 <div id="mandoLista" hidden></div>
+<section id="biblio" role="dialog" aria-label="Destinos del mundo" hidden>
+  <div class="cab">
+    <h2>¿Adónde viajamos?</h2>
+    <input type="search" id="biblioBuscar" placeholder="Ciudad o país" aria-label="Buscar ciudad o país" autocomplete="off">
+    <button class="btn" type="button" id="biblioAzar">Sorpréndeme</button>
+    <button class="btn" type="button" id="biblioCerrar">Cerrar</button>
+  </div>
+  <div id="biblioTabs" role="group" aria-label="Regiones"></div>
+  <p class="hint" id="biblioVacio" hidden></p>
+  <div id="biblioLista"></div>
+</section>
 <div id="layoutBar" hidden>
   <span>Arrastra los controles adonde quieras</span>
   <button type="button" class="btn" id="layoutReset">Restablecer</button>
@@ -4814,6 +4845,7 @@ async function crearRutaTuristica() {
     $('tourRecalcular').hidden = true;
     pintarListaTour();
     await carga;
+    if (vigente()) bibGuardar();
   } catch (e) { if (vigente()) { turMsg(e.message, true); $('tourRecalcular').hidden = false; } }
   finally { if (vigente()) { turOcupado(false); turBotones(); } }
 }
@@ -4825,7 +4857,7 @@ async function elegirCiudad(c) {
   pintarListaTour(); turBotones(); turOcupado(true);
   turMsg(`Buscando los monumentos de ${c.nombre}…`);
   try {
-    const cuantos = +prefs.tourN, lista = await buscarMonumentos(c, prefs.tourRadio, cuantos);
+    const cuantos = +prefs.tourN, lista = await buscarMonumentos(c, Math.max(prefs.tourRadio, c.radio || 0), cuantos);
     if (TUR.gen !== gen) return;
     if (lista.length < 2) throw new Error(`No hay suficientes monumentos registrados cerca del centro de ${c.nombre}. Prueba con una zona más amplia.`);
     TUR.cand = lista;
@@ -4874,6 +4906,311 @@ $('tourParar').addEventListener('change', e => { prefs.tourParar = e.target.chec
 $('tourGpx').addEventListener('click', () => $('exportGpx').click());
 $('tourCompartir').addEventListener('click', () => $('shareGpx').click());
 syncTour();
+
+/* ---------- Biblioteca de destinos ---------- */
+// Ciudad|país|lat|lon del centro turístico|zona mínima en km|x = apenas hay Street View. El asterisco marca los imprescindibles.
+// Es una selección propia (grandes ciudades y las de más patrimonio), sin puntuaciones. La ruta se crea al elegir
+// el destino, con las opciones de «Ruta turística», y queda guardada en el equipo.
+const DESTINOS = {
+  'España': `*Madrid|España|40.416|-3.707|3
+*Barcelona|España|41.387|2.17|3
+*Granada|España|37.176|-3.597
+*Sevilla|España|37.386|-5.993
+Córdoba|España|37.88|-4.779
+Toledo|España|39.858|-4.024
+Santiago de Compostela|España|42.88|-8.544
+Salamanca|España|40.964|-5.664
+Segovia|España|40.95|-4.123
+Valencia|España|39.474|-0.376|3
+Bilbao|España|43.261|-2.929|3
+San Sebastián|España|43.323|-1.984|3
+Zaragoza|España|41.656|-0.878
+Málaga|España|36.721|-4.419
+Cádiz|España|36.531|-6.298
+Burgos|España|42.341|-3.703
+León|España|42.599|-5.569
+Oviedo|España|43.362|-5.844
+Ávila|España|40.656|-4.7
+Cáceres|España|39.474|-6.371
+Mérida|España|38.917|-6.343
+Cuenca|España|40.078|-2.13
+Palma|España|39.569|2.649
+Girona|España|41.986|2.825
+Tarragona|España|41.116|1.256
+Úbeda|España|38.011|-3.37`,
+  'Europa': `*París|Francia|48.858|2.33|6
+*Roma|Italia|41.896|12.483|3
+*Londres|Reino Unido|51.507|-0.12|6
+*Florencia|Italia|43.771|11.255
+*Venecia|Italia|45.436|12.334
+*Ámsterdam|Países Bajos|52.37|4.893
+*Praga|Chequia|50.087|14.414|3
+*Viena|Austria|48.207|16.369|3
+*Berlín|Alemania|52.517|13.395|3
+*Budapest|Hungría|47.499|19.044|3
+*Lisboa|Portugal|38.712|-9.137|3
+*Atenas|Grecia|37.974|23.728
+*Estambul|Turquía|41.011|28.974|3
+Oporto|Portugal|41.143|-8.613
+Sintra|Portugal|38.793|-9.39|3
+Funchal|Portugal|32.649|-16.908
+Milán|Italia|45.465|9.188
+Nápoles|Italia|40.846|14.254
+Verona|Italia|45.44|10.995
+Pisa|Italia|43.719|10.401
+Siena|Italia|43.319|11.331
+Bolonia|Italia|44.494|11.343
+Turín|Italia|45.071|7.685
+Palermo|Italia|38.115|13.359
+Siracusa|Italia|37.06|15.293|3
+Burdeos|Francia|44.84|-0.573
+Lyon|Francia|45.761|4.829
+Marsella|Francia|43.296|5.37|3
+Niza|Francia|43.696|7.274
+Estrasburgo|Francia|48.581|7.748
+Carcasona|Francia|43.207|2.36
+Aviñón|Francia|43.949|4.806
+Bruselas|Bélgica|50.846|4.353|3
+Brujas|Bélgica|51.208|3.225
+Gante|Bélgica|51.054|3.723
+Múnich|Alemania|48.139|11.575
+Colonia|Alemania|50.939|6.957
+Hamburgo|Alemania|53.548|9.992|3
+Dresde|Alemania|51.052|13.738
+Núremberg|Alemania|49.455|11.078
+Salzburgo|Austria|47.799|13.044
+Zúrich|Suiza|47.371|8.542
+Lucerna|Suiza|47.051|8.307
+Ginebra|Suiza|46.202|6.147|3
+Berna|Suiza|46.948|7.449
+Edimburgo|Reino Unido|55.95|-3.19|3
+Oxford|Reino Unido|51.754|-1.255
+Cambridge|Reino Unido|52.205|0.118
+Bath|Reino Unido|51.382|-2.36
+York|Reino Unido|53.96|-1.083
+Liverpool|Reino Unido|53.404|-2.987
+Dublín|Irlanda|53.344|-6.265
+Copenhague|Dinamarca|55.679|12.58|3
+Estocolmo|Suecia|59.326|18.071|3
+Oslo|Noruega|59.911|10.744|3
+Bergen|Noruega|60.395|5.325
+Helsinki|Finlandia|60.169|24.95|3
+Reikiavik|Islandia|64.146|-21.935
+Tallin|Estonia|59.437|24.745
+Riga|Letonia|56.949|24.107
+Vilna|Lituania|54.683|25.288
+Cracovia|Polonia|50.059|19.938
+Varsovia|Polonia|52.243|21.014|3
+Gdansk|Polonia|54.349|18.653
+Český Krumlov|Chequia|48.811|14.315
+Bratislava|Eslovaquia|48.143|17.107
+Liubliana|Eslovenia|46.05|14.506
+Zagreb|Croacia|45.813|15.978
+Dubrovnik|Croacia|42.641|18.108
+Split|Croacia|43.508|16.44
+Sarajevo|Bosnia y Herzegovina|43.859|18.429
+Belgrado|Serbia|44.818|20.457|3
+Bucarest|Rumanía|44.439|26.097|3
+Sofía|Bulgaria|42.697|23.328
+Tesalónica|Grecia|40.634|22.946
+Rodas|Grecia|36.444|28.226
+La Valeta|Malta|35.899|14.513
+San Petersburgo|Rusia|59.938|30.315|3
+Moscú|Rusia|55.753|37.62|3`,
+  'Asia': `*Kioto|Japón|35.005|135.765|6
+*Tokio|Japón|35.685|139.765|6
+*Bangkok|Tailandia|13.752|100.493|3
+*Singapur|Singapur|1.288|103.852|3
+*Agra|India|27.176|78.031|6
+Nara|Japón|34.685|135.835|3
+Osaka|Japón|34.675|135.51|6
+Hiroshima|Japón|34.395|132.455|3
+Seúl|Corea del Sur|37.572|126.983|3
+Busan|Corea del Sur|35.1|129.032|6
+Gyeongju|Corea del Sur|35.835|129.215|6
+Taipéi|Taiwán|25.04|121.515|6
+Hong Kong|China|22.285|114.16|3
+Macao|China|22.193|113.54|3
+Pekín|China|39.913|116.391|6|x
+Shanghái|China|31.234|121.485|3|x
+Xi'an|China|34.26|108.943|6|x
+Hanói|Vietnam|21.031|105.848|3
+Hoi An|Vietnam|15.877|108.327
+Ciudad Ho Chi Minh|Vietnam|10.777|106.697|3
+Chiang Mai|Tailandia|18.788|98.987|3
+Ayutthaya|Tailandia|14.356|100.56|6
+Siem Reap y Angkor|Camboya|13.42|103.865|6
+Luang Prabang|Laos|19.89|102.135
+Kuala Lumpur|Malasia|3.148|101.696|3
+George Town|Malasia|5.418|100.339
+Yakarta|Indonesia|-6.175|106.827|6
+Yogyakarta|Indonesia|-7.8|110.365|3
+Manila|Filipinas|14.59|120.975|3
+Delhi|India|28.63|77.23|6
+Jaipur|India|26.924|75.824|6
+Bombay|India|18.93|72.831|3
+Benarés|India|25.308|83.008|3
+Katmandú|Nepal|27.704|85.307|3
+Samarcanda|Uzbekistán|39.655|66.975|3|x
+Bujará|Uzbekistán|39.775|64.415||x
+Tiflis|Georgia|41.693|44.803|3`,
+  'América': `*Nueva York|Estados Unidos|40.745|-73.985|6
+*Ciudad de México|México|19.432|-99.14|6
+*Buenos Aires|Argentina|-34.605|-58.378|3
+*Río de Janeiro|Brasil|-22.912|-43.18|6
+*Cuzco|Perú|-13.517|-71.978
+San Francisco|Estados Unidos|37.795|-122.41|6
+Washington|Estados Unidos|38.89|-77.03|3
+Chicago|Estados Unidos|41.882|-87.626|3
+Boston|Estados Unidos|42.359|-71.06|3
+Filadelfia|Estados Unidos|39.952|-75.158|3
+Nueva Orleans|Estados Unidos|29.957|-90.064|3
+Los Ángeles|Estados Unidos|34.052|-118.245|6
+Las Vegas|Estados Unidos|36.113|-115.174|6
+Miami|Estados Unidos|25.783|-80.14|6
+Quebec|Canadá|46.812|-71.208
+Montreal|Canadá|45.506|-73.556|3
+Toronto|Canadá|43.649|-79.38|3
+Vancouver|Canadá|49.285|-123.115|3
+Guanajuato|México|21.017|-101.254
+Oaxaca|México|17.064|-96.724
+Puebla|México|19.043|-98.198
+Guadalajara|México|20.677|-103.345|3
+Mérida (Yucatán)|México|20.967|-89.623|3
+La Habana|Cuba|23.138|-82.355|3|x
+Santo Domingo|República Dominicana|18.474|-69.885
+San Juan|Puerto Rico|18.466|-66.113|3
+Antigua Guatemala|Guatemala|14.557|-90.734
+Ciudad de Panamá|Panamá|8.953|-79.535|3
+Cartagena de Indias|Colombia|10.423|-75.55
+Bogotá|Colombia|4.598|-74.074|3
+Quito|Ecuador|-0.22|-78.513|3
+Lima|Perú|-12.046|-77.031|3
+Arequipa|Perú|-16.398|-71.537
+La Paz|Bolivia|-16.496|-68.134
+Santiago|Chile|-33.438|-70.65|3
+Valparaíso|Chile|-33.042|-71.627
+Montevideo|Uruguay|-34.906|-56.202|3
+Salvador de Bahía|Brasil|-12.973|-38.51|3
+São Paulo|Brasil|-23.548|-46.636|3
+Ouro Preto|Brasil|-20.386|-43.503`,
+  'África y Oriente Próximo': `*Marrakech|Marruecos|31.626|-7.989||x
+*El Cairo|Egipto|30.046|31.25|6|x
+*Dubái|Emiratos Árabes Unidos|25.23|55.29|6
+*Jerusalén|Oriente Próximo|31.777|35.23
+Fez|Marruecos|34.064|-4.977||x
+Luxor|Egipto|25.7|32.639|6|x
+Túnez|Túnez|36.799|10.171|3
+Ciudad del Cabo|Sudáfrica|-33.924|18.422|3
+Johannesburgo|Sudáfrica|-26.195|28.037|6
+Nairobi|Kenia|-1.287|36.822|3
+Dakar|Senegal|14.668|-17.435|6
+Abu Dabi|Emiratos Árabes Unidos|24.48|54.355|6
+Doha|Catar|25.29|51.538|6
+Tel Aviv|Israel|32.068|34.767|3
+Amán|Jordania|31.953|35.934|3`,
+  'Oceanía': `*Sídney|Australia|-33.865|151.209|3
+Melbourne|Australia|-37.815|144.966|3
+Brisbane|Australia|-27.47|153.024|3
+Adelaida|Australia|-34.925|138.6|3
+Hobart|Australia|-42.882|147.33|3
+Auckland|Nueva Zelanda|-36.848|174.764|3
+Wellington|Nueva Zelanda|-41.287|174.777|3
+Queenstown|Nueva Zelanda|-45.032|168.662|3
+Honolulu|Estados Unidos|21.305|-157.858|6`
+};
+const BIB = { lista: [], indice: [], tab: 'top', max: 80, abierta: null };
+for (const [region, txt] of Object.entries(DESTINOS)) for (const l of txt.split('\n')) {
+  const [n, pais, lat, lon, radio, x] = l.split('|');
+  BIB.lista.push({ nombre: n.replace('*', ''), top: n[0] === '*', pais, region, lat: +lat, lon: +lon, radio: +radio || 0, pocoSv: x === 'x' });
+}
+const bibClave = c => c.lat.toFixed(2) + ',' + c.lon.toFixed(2);
+const sinTildes = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+async function bibCargarIndice() { const l = await idbGet('biblio:indice'); BIB.indice = Array.isArray(l) ? l : []; }
+const BIB_LISTO = bibCargarIndice();
+// Guarda la ruta recién creada, con sus monumentos y los que quedaron sin elegir, para abrirla sin volver a calcular
+async function bibGuardar() {
+  const c = TUR.ciudad; if (!c || !S.pts || !TUR.resumen) return;
+  const clave = bibClave(c), pts = S.pts.map(p => ({ lat: p.lat, lon: p.lon, ele: p.e })), visitas = S.visitas, resumen = TUR.resumen;
+  const cand = TUR.cand.slice(0, 60), orden = TUR.orden.map(m => m.id);
+  await BIB_LISTO;
+  await idbSet('biblio:' + clave, { ciudad: c, nombre: S.name, pts, visitas, cand, orden, resumen });
+  if (!await idbGet('biblio:' + clave)) return;       // sin sitio o sin permiso: no se anuncia como guardada
+  BIB.indice = [{ clave, nombre: c.nombre, pais: c.pais || (c.completo || '').split(',').pop().trim(), resumen, t: Date.now() }, ...BIB.indice.filter(x => x.clave !== clave)];
+  for (const x of BIB.indice.splice(BIB.max)) await idbSet('biblio:' + x.clave, null);
+  await idbSet('biblio:indice', BIB.indice);
+}
+async function bibBorrar(clave) {
+  BIB.indice = BIB.indice.filter(x => x.clave !== clave);
+  await idbSet('biblio:' + clave, null); await idbSet('biblio:indice', BIB.indice);
+  pintarBiblio();
+}
+// Ya creada: se abre tal cual, sin pedir nada a los servicios
+async function bibAbrirGuardada(clave) {
+  const r = await idbGet('biblio:' + clave);
+  if (!r || !Array.isArray(r.pts) || r.pts.length < 2) return false;
+  TUR.gen++; turOcupado(false);
+  TUR.ciudad = r.ciudad; TUR.cand = r.cand || []; TUR.resumen = r.resumen || '';
+  TUR.orden = (r.orden || []).map(id => TUR.cand.find(m => m.id === id)).filter(Boolean);
+  TUR.cargando = true;
+  let carga; try { carga = loadTrack(r.nombre, r.pts, true, '', r.visitas || []); } finally { TUR.cargando = false; }
+  turMsg(TUR.resumen); $('tourRecalcular').hidden = true; pintarListaTour(); turBotones();
+  await carga;
+  return true;
+}
+async function bibViajar(c) {
+  const clave = c.clave || bibClave(c), vez = ++BIB.vez;
+  cerrarBiblio();
+  if (PLAY.on) pausePlay();
+  cerrarVisita();
+  abrirTour(); $('tourCiudad').value = c.nombre; $('tourCiudades').hidden = true;
+  let ok = await bibAbrirGuardada(clave);
+  if (!ok && c.lat != null) { await elegirCiudad(c); ok = !!TUR.resumen; }
+  if (!ok || vez !== BIB.vez || !TUR.ciudad || bibClave(TUR.ciudad) !== clave) return;
+  // Listo para reproducir: el panel se pliega y la ruta queda encuadrada
+  $('tourVer').click();
+  if (MANDO.on) setTimeout(() => mandoFoco($('playBtn')), 120);
+}
+BIB.vez = 0;
+function pintarBiblio() {
+  const q = sinTildes($('biblioBuscar').value.trim()), caja = $('biblioLista'), guard = new Set(BIB.indice.map(x => x.clave));
+  const tabs = [['top', 'Imprescindibles'], ['mias', `Guardadas (${BIB.indice.length})`], ...Object.keys(DESTINOS).map(r => [r, r])];
+  $('biblioTabs').innerHTML = '';
+  for (const [id, t] of tabs) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'btn' + (!q && BIB.tab === id ? ' primary' : ''); b.textContent = t; b.dataset.tab = id;
+    b.setAttribute('aria-pressed', String(!q && BIB.tab === id));
+    b.addEventListener('click', () => { BIB.tab = id; $('biblioBuscar').value = ''; pintarBiblio(); if (MANDO.on) mandoFoco([...$('biblioTabs').children].find(x => x.dataset.tab === id)); });
+    $('biblioTabs').appendChild(b);
+  }
+  caja.innerHTML = '';
+  const mias = !q && BIB.tab === 'mias';
+  const l = mias ? BIB.indice : BIB.lista.filter(c => q ? sinTildes(c.nombre + ' ' + c.pais).includes(q) : BIB.tab === 'top' ? c.top : c.region === BIB.tab);
+  for (const c of l) {
+    const d = document.createElement('div'), b = document.createElement('button'), n = document.createElement('b'), s = document.createElement('small');
+    d.className = 'destino'; b.type = 'button'; b.className = 'ir'; n.textContent = c.nombre;
+    s.textContent = mias ? c.resumen : c.pais + (guard.has(bibClave(c)) ? ' · guardada' : '') + (c.pocoSv ? ' · poco Street View' : '');
+    b.appendChild(n); b.appendChild(s); b.addEventListener('click', () => bibViajar(c)); d.appendChild(b);
+    if (mias) {
+      const x = document.createElement('button'); x.type = 'button'; x.className = 'quitar'; x.textContent = '×'; x.setAttribute('aria-label', 'Quitar ' + c.nombre + ' de las guardadas');
+      x.addEventListener('click', () => bibBorrar(c.clave).then(() => { if (MANDO.on) mandoFoco($('biblioTabs').firstElementChild); })); d.appendChild(x);
+    }
+    caja.appendChild(d);
+  }
+  $('biblioVacio').hidden = !!l.length;
+  $('biblioVacio').textContent = mias ? 'Aquí aparecerán las rutas turísticas que vayas creando, para abrirlas al instante.' : 'Ese destino no está en la lista. Búscalo en «Ruta turística»: funciona con cualquier ciudad.';
+}
+async function abrirBiblio() {
+  await BIB_LISTO;
+  $('biblioBuscar').value = ''; $('biblio').hidden = false; pintarBiblio();
+  if (MANDO.on) mandoFoco($('biblioLista').querySelector('.ir') || $('biblioCerrar'));
+}
+function cerrarBiblio() { $('biblio').hidden = true; }
+$('abrirBiblio').addEventListener('click', abrirBiblio);
+$('biblioCerrar').addEventListener('click', () => { cerrarBiblio(); if (MANDO.on) mandoFoco($('abrirBiblio')); });
+$('biblioBuscar').addEventListener('input', pintarBiblio);
+$('biblioAzar').addEventListener('click', () => bibViajar(BIB.lista[Math.floor(Math.random() * BIB.lista.length)]));
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('biblio').hidden) cerrarBiblio(); });
 
 /* ---------- Dibujo de rutas ---------- */
 // legs[i] une wps[i] y wps[i+1]; fixed[i] = tramo dibujado a mano alzada (no se recalcula por carreteras)
@@ -5994,7 +6331,7 @@ if ('launchQueue' in window) {
 //  · en los mandos: las flechas pasan al botón más cercano en esa dirección, OK lo pulsa y Atrás los suelta.
 const MANDO = { on: false, libre: false, armado: false, ultimo: 0, rect: null, t: 0 };
 const MANDO_SEL = 'button,a[href],select,summary,textarea,input:not([type=file]):not([type=hidden]),label[for=file]';
-const mandoZona = el => el.closest('#mandoLista,#body,#visitaCard,#diag') || null;
+const mandoZona = el => el.closest('#mandoLista,#biblio,#body,#visitaCard,#diag') || null;
 function mandoVisible(el) {
   if (el.disabled || el.closest('[hidden],.maplibregl-ctrl-attrib') || el.id === 'fotoGrip' || el.id === 'fotoTam') return false;
   if (el.checkVisibility && !el.checkVisibility({ checkVisibilityCSS: true, visibilityProperty: true })) return false;
@@ -6037,16 +6374,18 @@ function mandoFoco(el) {
   return document.activeElement === el;
 }
 function mandoSoltar() { MANDO.libre = true; if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); }
+const mandoModal = () => ['mandoLista', 'biblio'].map(id => $(id)).find(e => !e.hidden) || null;
 const enGrande = () => document.body.classList.contains('foto-grande');
 // Por dónde se empieza: la ficha del monumento si está abierta, el reproductor o el botón del panel
 function mandoInicio() {
+  if (!$('biblio').hidden) return mandoFoco($('biblioLista').querySelector('.ir') || $('biblioCerrar'));
   const l = ['visitaSeguir', 'visitaMas', 'playBtn', 'collapse', 'fotoInvertir'].map(id => $(id));
   return mandoFoco(l.find(e => mandoVisible(e)));
 }
 function mandoMover(dir) {
   const act = document.activeElement, hay = act && act !== document.body && act.matches && act.matches(MANDO_SEL) && mandoVisible(act);
   if (!hay) return mandoInicio();
-  const zona = mandoZona(act), els = [...document.querySelectorAll(MANDO_SEL)].filter(e => e !== act && mandoAlcanzable(e, zona) && ($('mandoLista').hidden || mandoZona(e) === zona));
+  const zona = mandoZona(act), els = [...document.querySelectorAll(MANDO_SEL)].filter(e => e !== act && mandoAlcanzable(e, zona) && (!mandoModal() || mandoModal().contains(e)));
   const i = mandoElegir(act.getBoundingClientRect(), els.map(e => {
     const r = e.getBoundingClientRect();
     return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, extra: zona && mandoZona(e) !== zona && dir !== 'ArrowRight' ? 600 : 0 };
@@ -6104,6 +6443,7 @@ function mandoAyuda() {
 // Deshace un paso. Devuelve false cuando ya no queda nada que cerrar: entonces Atrás sale de la app
 function mandoAtras() {
   if (!$('mandoLista').hidden) { $('mandoLista').hidden = true; mandoFoco(MANDO.sel); return true; }
+  if (!$('biblio').hidden) { $('biblioCerrar').click(); return true; }
   if (!$('diag').hidden) { $('diagCerrar').click(); return true; }
   if (SVF.on) { $('svBtn').click(); return true; }
   if (!$('visitaCard').hidden) {
@@ -6129,7 +6469,7 @@ function mandoTecla(e) {
   if (!MANDO.on) { MANDO.on = true; document.body.classList.add('mando'); MANDO.libre = enGrande(); }
   mandoArmar();
   if (k === 'Escape') { if (mandoAtras()) parar(); return; }
-  if ($('mandoLista').hidden && !$('visitaCard').hidden && !$('visitaCard').contains(el) && enGrande()) { parar(); mandoInicio(); return; }
+  if (!mandoModal() && !$('visitaCard').hidden && !$('visitaCard').contains(el) && enGrande()) { parar(); mandoInicio(); return; }
   if (MANDO.libre) {
     parar();
     if (enGrande()) {

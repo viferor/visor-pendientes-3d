@@ -38,6 +38,12 @@ un punto y guardar el mapa de una ruta para usarla sin cobertura.
   comprueba `api/pase.js`. Al cambiarlo caducan los equipos activados, como mucho en un día.
 - No protege la clave de Google, visible en la página: el tope de gasto se pone en Google Cloud (Cuotas).
 
+### Destinos del mundo
+
+- Botón «Destinos del mundo»: 206 ciudades por regiones, buscador y «Sorpréndeme». Es una selección propia, sin puntuaciones.
+- Al elegir una se crea la ruta con las opciones de «Ruta turística» (la primera vez hace falta conexión) y queda guardada
+  en el equipo, hasta 80; desde entonces se abre al instante. También se guardan las creadas con el buscador.
+
 ### Mando a distancia (tele)
 
 - En teles y en modo ligero, las flechas eligen botón, OK lo pulsa y Atrás deshace un paso; cuando no queda nada que cerrar, sale.
