@@ -377,3 +377,17 @@ await test('FV36', 'Fotos: entre las de otras fuentes van antes las de 360°', (
   const { a } = abrir();
   eq([{ id: 'plana' }, { id: '360', esferica: true }, { id: 'ajena', gsv: true, ajena: true }, { id: 'google', gsv: true }].sort((x, y) => a.rangoFoto(x) - a.rangoFoto(y)).map(f => f.id).join(), 'google,ajena,360,plana', 'orden');
 });
+
+await test('RP4', 'Reproductor en montaña: ignora el relieve que falta y levanta la cámara si la ladera la tapa', () => {
+  const { app, a } = abrir(), m = app.mapStub;
+  a.prefs.exag = 1; m.transform.elevation = 1500; m.transform.cameraToCenterDistance = 1734;
+  m.queryTerrainElevation = () => -1500;                 // tesela sin cargar: altitud 0
+  eq(a.altitudTerreno(-17, 32.75, 1520), 1520, 'sin relieve manda la altitud del track');
+  m.queryTerrainElevation = () => 30;
+  eq(a.altitudTerreno(-17, 32.75, 1520), 1530, 'si cuadra, la del terreno');
+  m.queryTerrainElevation = () => 0;                     // llano
+  eq(a.inclinacionLibre(-17, 32.75, 0, 16.8, 60, 1500), 60, 'en llano no se toca');
+  m.queryTerrainElevation = ([, la]) => Math.max(0, (32.75 - la) * 110540) * 1.2;   // ladera del 120 % hacia el sur, detrás de la cámara
+  const p = a.inclinacionLibre(-17, 32.75, 0, 16.8, 60, 1500);
+  assert(p > 20 && p < 45, 'se levanta: ' + p);
+});

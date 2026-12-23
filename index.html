@@ -999,7 +999,27 @@ const mapReady = new Promise(res => map.on('load', () => {
   subirTrackSobreCatastro();
   // Si MapLibre falla al mover la cámara (o cualquier otra cosa), que se vea en el estado en vez de
   // quedarse en silencio: es lo que impedía saber por qué no se encuadraba en el móvil.
-  map.on('error', e => {
+  // Si una función de un movimiento de cámara falla, MapLibre deja su cola marcada como «en marcha», se calla el error y no
+// vuelve a pintar nunca más. Aquí se anota, se desbloquea la cola y se corta ese movimiento.
+(() => {
+  const q = map._renderTaskQueue;
+  if (!q || typeof q.run !== 'function') return;
+  const run = q.run.bind(q);
+  let dentro = false;
+  q.run = t => {
+    if (dentro) return;
+    dentro = true;
+    try { run(t); }
+    catch (e) {
+      q._currentlyRunning = false; q._cleared = false;
+      log('error', 'mapa', 'movimiento de cámara: ' + e.message + ' · ' + String(e.stack || '').split('\n').slice(1, 4).map(x => x.trim().replace(/https?:\S*\//g, '')).join(' < '));
+      setTimeout(() => { try { map.stop(); map.triggerRepaint(); } catch (x) {} }, 0);
+    } finally { dentro = false; }
+  };
+})();
+map.on('webglcontextlost', () => log('error', 'mapa', 'el navegador ha retirado la aceleración gráfica (WebGL)'));
+map.on('webglcontextrestored', () => log('info', 'mapa', 'WebGL recuperado'));
+map.on('error', e => {
     const msg = (e && e.error && e.error.message) || 'error del mapa';
     if (!S.errorMapa || Date.now() - S.errorMapa.t > 5000) {
       S.errorMapa = { t: Date.now(), msg };
@@ -3286,14 +3306,41 @@ function teselasListas() {
 // Con relieve, MapLibre coloca el centro de la pantalla a la altitud que tenía al empezar el movimiento y jumpTo() no la
 // actualiza: al subir o bajar, el punto se iba del centro (cientos de píxeles con zoom de calle). Se corrige aquí.
 // k: parte de la diferencia que se corrige (1 = toda), para que la cámara no dé tirones.
-function ajustarAlturaCamara(lon, lat, k = 1) {
+// ref: altitud del track en ese punto. MapLibre da 0 donde el relieve no ha llegado, y hacerle caso hundía la cámara
+// dentro de la montaña, con el mapa transparente: ahí manda el track.
+function altitudTerreno(lon, lat, ref = NaN) {
+  let dif = null; try { dif = map.queryTerrainElevation([lon, lat]); } catch (e) {}     // respecto a la altitud actual del centro
+  if (dif == null) return NaN;                                                    // mapa sin relieve
+  const q = map.transform.elevation + dif, r = ref * (+prefs.exag || 1);
+  return Math.abs(q) < 0.5 && Math.abs(r) > 20 ? r : q;
+}
+function ajustarAlturaCamara(lon, lat, k = 1, ref = NaN) {
   try {
-    const dif = map.queryTerrainElevation([lon, lat]);      // respecto a la altitud actual del centro
-    if (!Number.isFinite(dif) || Math.abs(dif) < 0.05) return;
-    const e = map.transform.elevation + dif * k;
+    const act = map.transform.elevation, q = altitudTerreno(lon, lat, ref);
+    if (!Number.isFinite(q) || Math.abs(q - act) < 0.05) return;
+    const e = act + (q - act) * k;
     map.transform.elevation = e;
     if (map._requestedCameraState) map._requestedCameraState.elevation = e;
   } catch (e) {}
+}
+// Inclinación con la que la cámara ve el punto sin que se interponga la ladera de detrás: la pedida o, si el terreno la
+// tapa, la mayor que lo libra. La cámara va por detrás del punto, en sentido contrario al rumbo.
+function inclinacionLibre(lon, lat, rumbo, zoom, pedida, alt) {
+  try {
+    const px = map.transform.cameraToCenterDistance, rad = Math.PI / 180;
+    if (!(px > 0) || !(pedida > 0) || !Number.isFinite(alt)) return pedida;
+    const D = px * 78271.517 * Math.cos(lat * rad) / Math.pow(2, zoom), kx = 111320 * Math.cos(lat * rad);
+    for (let p = pedida; p > 0; p -= 5) {
+      let libre = true;
+      for (const f of [0.15, 0.3, 0.45, 0.6, 0.8, 1]) {
+        const h = f * D * Math.sin(p * rad), lo = lon - h * Math.sin(rumbo * rad) / kx, la = lat - h * Math.cos(rumbo * rad) / 110540;
+        const suelo = altitudTerreno(lo, la);
+        if (suelo > alt + f * D * Math.cos(p * rad) - 0.04 * f * D) { libre = false; break; }
+      }
+      if (libre) return p;
+    }
+    return 0;
+  } catch (e) { return pedida; }
 }
 // Zoom para recorrer una ciudad: si el del mapa no deja ver las calles, o está pegado al suelo, se lleva a uno de calle
 const zoomCalle = () => document.body.classList.contains('foto-grande') ? 16.2 : 16.8;
@@ -3331,8 +3378,17 @@ function playFrame(now) {
   const target = headingAt(i);
   PLAY.brg = PLAY.brg == null ? target : PLAY.brg + angleDiff(PLAY.brg, target) * Math.min(1, dt * 1.2);
   PLAY.moving = true;
-  ajustarAlturaCamara(lon, lat, PLAY.alturaOk ? Math.min(1, dt * 4) : 1); PLAY.alturaOk = true;
+  const alt = a.e + (b.e - a.e) * f;
+  ajustarAlturaCamara(lon, lat, PLAY.alturaOk ? Math.min(1, dt * 4) : 1, alt);
   const camara = { center: [lon, lat], bearing: PLAY.brg };
+  // En ladera la cámara se levanta lo justo para no quedar dentro del monte, y vuelve a su inclinación al abrirse
+  if (!PLAY.alturaOk || now - PLAY.incAt > 250) {
+    PLAY.incAt = now;
+    PLAY.incObj = inclinacionLibre(lon, lat, PLAY.brg, PLAY.zoomObj != null ? PLAY.zoomObj : map.getZoom(), PLAY.inc, map.transform.elevation);
+  }
+  const dp = PLAY.incObj - map.getPitch();
+  if (Math.abs(dp) > 0.3) camara.pitch = map.getPitch() + dp * (dp < 0 ? Math.min(1, dt * 4) : Math.min(1, dt * 0.8));
+  PLAY.alturaOk = true;
   if (PLAY.zoomObj != null) {
     const z = map.getZoom(), dz = PLAY.zoomObj - z;
     if (Math.abs(dz) < 0.02) PLAY.zoomObj = null; else camara.zoom = z + dz * Math.min(1, dt * 3);
@@ -3354,6 +3410,8 @@ function startPlay() {
   fgsvDeFrente();       // la reproducción empieza mirando hacia donde va la ruta
   { const q = S.pts[idxAtAxis(PLAY.x)]; PLAY.pos = { lon: q.lon, lat: q.lat }; }
   PLAY.alturaOk = false;
+  // Si la pausa llegó con la cámara levantada por el terreno, se conserva la inclinación que había elegido el usuario
+  if (PLAY.inc == null || Math.abs(map.getPitch() - PLAY.incFin) > 1) PLAY.inc = map.getPitch();
   { const z = map.getZoom(); PLAY.zoomObj = S.visitas.length && (z < 15 || z > 18.5) ? zoomCalle() : null; }
   PLAY.on = true; PLAY.brg = null; PLAY.last = performance.now();
   document.body.classList.add('playing');
@@ -3371,6 +3429,7 @@ function startPlay() {
 }
 function pausePlay(ended) {
   PLAY.on = false;
+  PLAY.incFin = map.getPitch();
   if (FOTOS.cuenta) { log('info', 'Street View', `reproducción hasta el km ${(S.pts && S.sel != null && S.pts[S.sel] ? S.pts[S.sel].d / 1000 : 0).toFixed(2)}: ${FOTOS.cuenta.si} puntos con imagen, ${FOTOS.cuenta.no} sin ella`); FOTOS.cuenta = null; }
   if (FOTOS.enMarcha) { FOTOS.pedido++; FOTOS.ultimo = null; fgsvCancelar(); }   // lo pedido por adelantado ya no toca
   pararPrecargaReproduccion();
@@ -3948,14 +4007,15 @@ async function buscarAccesos(monumentos) {
 async function sinImagen(coords) {
   const pts = densify(coords, 10), M = [];
   let d = 0, sig = 0;
-  for (let i = 0; i < pts.length; i++) { if (i) d += haversine(pts[i - 1], pts[i]); if (d >= sig) { M.push({ lat: pts[i].lat, lon: pts[i].lon, d }); sig = d + 40; } }
+  const paso = Math.max(40, largoDe(coords) / 200);      // en rutas de muchos km, muestras más separadas
+  for (let i = 0; i < pts.length; i++) { if (i) d += haversine(pts[i - 1], pts[i]); if (d >= sig) { M.push({ lat: pts[i].lat, lon: pts[i].lon, d }); sig = d + paso; } }
   await enParalelo(M, 10, async q => { q.ok = !!(await oficialCerca(q.lat, q.lon, 20)); });
   const huecos = [];
   let metros = 0;
   for (let i = 0; i < M.length; i++) {
     if (M[i].ok) continue;
     let j = i; while (j + 1 < M.length && !M[j + 1].ok) j++;
-    const m = Math.min(d, M[j].d + 20) - Math.max(0, M[i].d - 20), medio = M[(i + j) >> 1];
+    const m = Math.min(d, M[j].d + paso / 2) - Math.max(0, M[i].d - paso / 2), medio = M[(i + j) >> 1];
     metros += m; huecos.push({ m, lat: medio.lat, lon: medio.lon });
     i = j;
   }
@@ -3979,7 +4039,7 @@ async function rutaTuristica(puntos, modo, circular, vigente = () => true, aviso
   const SV = new Map();
   const mirarSv = async c => {
     if (!conSv || SV.has(c)) return;
-    try { SV.set(c, await sinImagen(c)); } catch (e) { conSv = false; SV.clear(); }
+    try { SV.set(c, await sinImagen(c)); } catch (e) { conSv = false; SV.clear(); log('error', 'turismo', 'sin comprobar Street View: ' + e.message); }
   };
   const sinSv = c => (SV.get(c) || { metros: 0 }).metros;
   if (conSv) { aviso('Comprobando qué calles tienen Street View…'); for (const l of legs) await mirarSv(l); if (!vigente()) return null; }
@@ -4202,9 +4262,11 @@ function pararEnMonumento(p) {
   // La cámara se acerca al monumento, dejándolo por encima de la ficha; al seguir se recupera el zoom
   const z = map.getZoom(), cerca = Math.max(z, 17);
   TUR.zoom = cerca > z ? { antes: z, cerca } : null;
-  map.easeTo({ center: [v.lon, v.lat], zoom: cerca, offset: [0, document.body.classList.contains('foto-grande') ? 0 : -Math.round(window.innerHeight * 0.14)], duration: 1400 });
+  const altV = altitudTerreno(v.lon, v.lat, S.pts[p.i].e);
+  PLAY.incFin = inclinacionLibre(v.lon, v.lat, map.getBearing(), cerca, PLAY.inc != null ? PLAY.inc : map.getPitch(), altV);
+  map.easeTo({ pitch: PLAY.incFin, center: [v.lon, v.lat], zoom: cerca, offset: [0, document.body.classList.contains('foto-grande') ? 0 : -Math.round(window.innerHeight * 0.14)], duration: 1400 });
   // Al llegar, el centro se pone a la altitud del monumento
-  map.once('moveend', () => { if (PLAY.on || FICHA.v !== v) return; const c = map.getCenter(); ajustarAlturaCamara(c.lng, c.lat); map.triggerRepaint(); });
+  map.once('moveend', () => { if (PLAY.on || FICHA.v !== v) return; const c = map.getCenter(); ajustarAlturaCamara(c.lng, c.lat, 1, S.pts[p.i].e); map.triggerRepaint(); });
 }
 // Vuelve al zoom de antes de la parada, salvo que se haya cambiado a mano mientras tanto
 function recuperarZoomTour() {
@@ -4259,7 +4321,7 @@ async function crearRutaTuristica() {
   try {
     let conSv = prefs.tourSv !== false;
     for (const m of sel) m.acceso = null;
-    if (conSv) try { await buscarAccesos(sel); } catch (e) { conSv = false; }     // sin clave o sin cupo: ruta normal
+    if (conSv) try { await buscarAccesos(sel); } catch (e) { conSv = false; log('error', 'turismo', 'sin buscar accesos con Street View: ' + e.message); }     // sin clave o sin cupo: ruta normal
     if (!vigente()) return;
     const r = await rutaTuristica(sel.map(m => m.acceso || m), prefs.tourModo, prefs.tourCircular, vigente, turMsg, conSv);
     if (!r || !vigente()) return;
