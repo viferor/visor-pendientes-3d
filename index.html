@@ -1706,7 +1706,7 @@ async function fotosMapillary(ll, radio) {
 }
 /* Wikimedia Commons: fotos libres con su sitio (monumentos, cumbres, miradores, senderos). Sin clave ni coste. */
 const WM_API = 'https://commons.wikimedia.org/w/api.php?format=json&origin=*&action=query';
-const WM = { pts: new Map(), zonas: [], n: 0, t: 0, max: 6000, fallos: 0 };
+const WM = { pts: new Map(), zonas: [], n: 0, t: 0, max: 6000, fallos: 0, mini: new Map() };
 const wmEsFoto = t => /\.(jpe?g|png|webp|tiff?)$/i.test(t);
 const wmNombre = t => t.replace(/^[^:]+:/, '').replace(/\.[a-z]+$/i, '').replace(/_/g, ' ');
 // Solo texto: después se pone siempre con textContent
@@ -1716,6 +1716,15 @@ async function wmCerca(lat, lon, radio, limite) {
   if (j.error) throw new Error('Wikimedia Commons: ' + (j.error.info || j.error.code));
   return ((j.query && j.query.geosearch) || []).filter(x => wmEsFoto(x.title));
 }
+// Dirección directa de una foto por su nombre, sin preguntar a la API
+const wmArchivo = (t, ancho) => `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(t.replace(/ /g, '_'))}?width=${ancho}`;
+function fotoWmLocal(id, ll) {
+  const p = WM.pts.get(id);
+  if (!p) return null;
+  const [lon, lat] = p.geometry.coordinates, t = p.properties.titulo;
+  return { fuente: 'Wikimedia Commons', id, lat, lon, titulo: p.properties.t, img: wmArchivo(t, 960), mini: WM.mini.get(id),
+    ver: 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(t.replace(/ /g, '_')), dist: haversine({ lat: ll.lat, lon: ll.lng }, { lat, lon }) };
+}
 async function fotosWikimedia(ll, radio) {
   // Los puntos del mapa ya traen sitio y título: no se vuelve a buscar (el buscador de Wikimedia se satura a menudo)
   const p0 = { lat: ll.lat, lon: ll.lng };
@@ -1724,7 +1733,7 @@ async function fotosWikimedia(ll, radio) {
   if (!l.length && !WM.zonas.some(z => haversine(z, p0) + radio <= z.r)) l = await wmCerca(ll.lat, ll.lng, radio, 50);
   l = l.slice(0, 50);
   if (!l.length) return [];
-  const j = await turJson(`${WM_API}&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=1280&iiextmetadatafilter=Artist|LicenseShortName|DateTimeOriginal&pageids=${l.map(x => x.pageid).join('|')}`, 20000, 'Wikimedia Commons');
+  const j = await turJson(`${WM_API}&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=960&iiextmetadatafilter=Artist|LicenseShortName|DateTimeOriginal&pageids=${l.map(x => x.pageid).join('|')}`, 20000, 'Wikimedia Commons');
   const p = (j.query && j.query.pages) || {};
   return l.map(x => {
     const i = p[x.pageid] && p[x.pageid].imageinfo && p[x.pageid].imageinfo[0];
@@ -1853,31 +1862,46 @@ async function abrirAbanico(centro, fotos, total = fotos.length) {
     for (const [id, b] of botones) {
       const p = j.query && j.query.pages && j.query.pages[id], u = p && p.imageinfo && p.imageinfo[0] && p.imageinfo[0].thumburl;
       if (!u) continue;
+      WM.mini.set(+id, u);
       const img = document.createElement('img'); img.alt = ''; img.src = u; b.appendChild(img);
     }
   } catch (e) {}      // sin miniaturas siguen los puntos naranjas, que también se pueden tocar
 }
 map.on('zoomstart', e => { if (e.originalEvent) cerrarAbanico(); });
 // Fotos a menos de `radio` metros, de la más cercana a la más lejana. Si una fuente falla, se usan las demás.
-async function fotosCerca(ll, radio = 50, alLlegarGoogle = null) {
-  const tareas = [];
-  if (prefs.ovGsv) tareas.push(fotosGoogle(ll, radio));
-  if (prefs.ovGsv && FOTOS.mira) tareas.push(fotosAjenas(FOTOS.mira));
+// alLlegar(lista, nombre): se llama con lo que haya cada vez que contesta una fuente, para no esperar a la más lenta.
+// Cada una tiene 8 s; la que falla se deja descansar un minuto si hay otras a las que preguntar.
+const FUENTES = { tope: 8000, pausa: new Map() };
+async function fotosCerca(ll, radio = 50, alLlegar = null) {
+  const pedir = [];
+  if (prefs.ovGsv) pedir.push(['Google', () => fotosGoogle(ll, radio), 20000]);
+  if (prefs.ovGsv && FOTOS.mira) pedir.push(['Particulares', () => fotosAjenas(FOTOS.mira), 20000]);
   // Al reproducir con Street View no se mezclan: ahí mandan las de la calle
-  if (prefs.ovWm && !(FOTOS.enMarcha && prefs.ovGsv)) tareas.push(fotosWikimedia(FOTOS.mira ? { lat: FOTOS.mira.lat, lng: FOTOS.mira.lon } : ll, FOTOS.mira ? 100 : radio));
-  if (prefs.ovPano) tareas.push(fotosPanoramax(ll, radio));
-  if (prefs.ovMly && prefs.mlyToken) tareas.push(fotosMapillary(ll, radio));
-  if (alLlegarGoogle && prefs.ovGsv && tareas.length > 1) tareas[0].then(l => {
-    for (const f of l) f.dist = haversine({ lat: ll.lat, lon: ll.lng }, f);
-    alLlegarGoogle(l);
-  }).catch(() => {});
-  const res = await Promise.allSettled(tareas);
-  const fallos = res.filter(x => x.status === 'rejected').map(x => String(x.reason && x.reason.message || x.reason));
-  const lista = res.filter(x => x.status === 'fulfilled').flatMap(x => x.value);
-  if (FOTOS.track) radio = Math.max(radio, FOTOS.mira ? 200 : 90);      // el límite ya lo ha puesto la búsqueda en la calle
-  for (const f of lista) f.dist = haversine({ lat: ll.lat, lon: ll.lng }, f);
-  // Street View de Google va siempre primero (es una panorámica que se puede girar); el resto, por distancia
-  return { lista: lista.filter(f => f.dist <= radio).sort((a, b) => rangoFoto(a) - rangoFoto(b) || (a.ajena ? a.alMonumento - b.alMonumento : a.dist - b.dist)), fallos };
+  if (prefs.ovWm && !(FOTOS.enMarcha && prefs.ovGsv)) { const m = FOTOS.mira; pedir.push(['Wikimedia Commons', () => fotosWikimedia(m ? { lat: m.lat, lng: m.lon } : ll, m ? 100 : radio)]); }
+  if (prefs.ovPano) pedir.push(['Panoramax', () => fotosPanoramax(ll, radio)]);
+  if (prefs.ovMly && prefs.mlyToken) pedir.push(['Mapillary', () => fotosMapillary(ll, radio)]);
+  const libres = pedir.filter(([k]) => !((FUENTES.pausa.get(k) || 0) > Date.now()));
+  const maximo = FOTOS.track ? Math.max(radio, FOTOS.mira ? 200 : 90) : radio;      // en la ruta el límite ya lo ha puesto la búsqueda en la calle
+  const lista = [], fallos = [];
+  await Promise.all((libres.length ? libres : pedir).map(async ([nombre, fn, tope = FUENTES.tope]) => {
+    let reloj;
+    try {
+      const l = await Promise.race([fn(), new Promise((_, no) => { reloj = setTimeout(() => no(new Error(nombre + ' tarda demasiado')), tope); })]);
+      for (const f of l) { f.dist = haversine({ lat: ll.lat, lon: ll.lng }, f); if (f.dist <= maximo) lista.push(f); }
+      FUENTES.pausa.delete(nombre);
+      if (alLlegar) alLlegar(ordenarFotos(lista), nombre);
+    } catch (e) {
+      const m = String(e && e.message || e);
+      if (!fallos.includes(m)) fallos.push(m);
+      if (nombre !== 'Google' && navigator.onLine !== false) FUENTES.pausa.set(nombre, Date.now() + 60000);
+    } finally { clearTimeout(reloj); }
+  }));
+  return { lista: ordenarFotos(lista), fallos };
+}
+// Google siempre primero (es una panorámica que se puede girar); el resto, por cercanía y, si hay rumbo, por mirar hacia allí
+function ordenarFotos(lista, rumbo = NaN) {
+  const peso = f => f.dist + (!Number.isFinite(rumbo) ? 0 : Number.isFinite(f.rumbo) ? Math.abs(((f.rumbo - rumbo + 540) % 360) - 180) / 6 : 15);
+  return lista.slice().sort((a, b) => rangoFoto(a) - rangoFoto(b) || (a.ajena && b.ajena ? a.alMonumento - b.alMonumento : peso(a) - peso(b)));
 }
 // Botones para elegir la fuente (Google, Panoramax, Mapillary) cuando en el punto hay de varias
 const NOMBRE_CORTO = { 'Google Street View': 'Google', 'Street View de particulares': 'Particulares', 'Wikimedia Commons': 'Wikimedia', Panoramax: 'Panoramax', Mapillary: 'Mapillary' };
@@ -1918,6 +1942,7 @@ function pintarFoto() {
   const varias = FOTOS.lista.length > 1;
   card.classList.toggle('google', !!(f && f.gsv));
   if (!f || !f.gsv) fgsvVaciar();
+  if (!f || f.gsv) $('fotoImg')._f = null;
   if (!f) {
     $('fotoImg').hidden = true; $('fotoVacia').hidden = false;
     $('fotoAbrir').hidden = true;
@@ -1933,11 +1958,32 @@ function pintarFoto() {
     fgsvMostrar(f, rumbo, FOTOS.enMarcha);
   } else {
     $('fotoImg').hidden = false;
-    $('fotoImg').src = f.img;
+    ponerImagen(f);
   }
   pintarFlecha();
   $('fotoAbrir').href = f.ver;
   pintarMetaFoto();
+}
+// Primero la miniatura, si se tiene, y encima la grande en cuanto ha bajado; así no se queda la foto anterior ni un hueco
+function ponerImagen(f) {
+  const el = $('fotoImg');
+  if (el._f === f && el._url === f.img) return;
+  el._f = f; el._url = f.img;
+  const vigente = () => el._f === f && FOTOS.lista[FOTOS.idx] === f;
+  fgsvAviso(true);
+  el.onload = el.onerror = null;
+  if (f.mini) el.src = f.mini; else el.removeAttribute('src');
+  const probar = (url, otra) => {
+    const g = new Image();
+    g.onload = () => { if (vigente()) { el.src = url; fgsvAviso(false); } };
+    g.onerror = () => {
+      if (!vigente()) return;
+      const alt = otra || (f.imgAlt !== url ? f.imgAlt : '');
+      if (alt) probar(alt, ''); else { fgsvAviso(false); log('error', 'fotos', 'no carga la imagen de ' + f.fuente + ': ' + url); $('fotoMeta').textContent = 'No se ha podido cargar esta foto. Prueba con «Ampliar».'; }
+    };
+    g.src = url;
+  };
+  probar(f.img, '');
 }
 function pintarMetaFoto() {
   const f = FOTOS.lista[FOTOS.idx], varias = FOTOS.lista.length > 1;
@@ -2064,6 +2110,18 @@ function idxAdelantado(i) {
 // Busca y enseña las fotos alrededor de un punto. En la reproducción se pide como mucho cada 3 s y
 // solo si el punto se ha movido más de 60 m, para no saturar los servicios.
 // track: { i, dir } si es un punto de la ruta; mira: lugar hacia el que orientar la imagen (un monumento)
+// Añade a la ficha lo que va llegando. La foto que se está viendo no cambia, salvo que la hubiera puesto la app sola (no
+// el usuario) y ahora haya una mejor en los primeros 3 segundos.
+function integrarFotos(l, elegida = null) {
+  const actual = FOTOS.lista[FOTOS.idx], misma = f => actual && f.fuente === actual.fuente && f.id === actual.id;
+  l = l.map(f => misma(f) ? Object.assign(actual, f, { img: actual.img || f.img, imgAlt: f.img, mini: actual.mini || f.mini }) : f);
+  if (actual && !l.some(misma)) l = [actual, ...l].sort((a, b) => rangoFoto(a) - rangoFoto(b));
+  const mejor = elegida == null && (!actual || (actual === FOTOS.auto && Date.now() - FOTOS.t0 < 3000 && rangoFoto(l[0]) < rangoFoto(actual)));
+  FOTOS.lista = l; FOTOS.error = '';
+  FOTOS.idx = actual && !mejor ? Math.max(0, l.indexOf(actual)) : elegida != null ? Math.max(0, l.findIndex(f => f.id === elegida)) : 0;
+  if (l[FOTOS.idx] !== actual) { FOTOS.auto = l[FOTOS.idx]; pintarFoto(); }
+  else { pintarFuentes(); $('fotoAbrir').href = actual.ver; pintarMetaFoto(); }
+}
 async function mostrarFotos(ll, rumbo, { reproduccion = false, track = null, mira = null, elegida = null } = {}) {
   if (!fotosActivas()) return;
   if (reproduccion) {
@@ -2078,10 +2136,12 @@ async function mostrarFotos(ll, rumbo, { reproduccion = false, track = null, mir
   FOTOS.ll = ll; FOTOS.rumbo = rumbo; FOTOS.enMarcha = reproduccion; FOTOS.track = track; FOTOS.mira = mira; FOTOS.t0 = Date.now();
   if ($('fotoCard').hidden) fgsvVaciar();       // al volver a abrir no se enseña la imagen de otro sitio
   if (!reproduccion) { FOTOS.lista = []; FOTOS.idx = 0; FOTOS.error = ''; $('fotoMeta').textContent = 'Buscando fotos…'; $('fotoCard').hidden = false; }
-  // La de Google se enseña en cuanto llega, sin esperar a que contesten Panoramax y Mapillary
-  const { lista, fallos } = await fotosCerca(ll, 50, elegida != null ? null : g => {
-    if (n !== FOTOS.pedido || !g.length) return;
-    FOTOS.lista = g; FOTOS.idx = 0; FOTOS.error = ''; pintarFoto();
+  // La foto de un punto naranja se conoce ya: se enseña al momento y los datos del autor llegan después
+  if (elegida != null) { const f = fotoWmLocal(elegida, ll); if (f) { FOTOS.lista = [f]; FOTOS.auto = null; pintarFoto(); } }
+  const { lista, fallos } = await fotosCerca(ll, 50, (l, nombre) => {
+    if (n !== FOTOS.pedido || !l.length || (reproduccion && prefs.ovGsv && nombre !== 'Google')) return;
+    if (reproduccion) { FOTOS.lista = ordenarFotos(l, rumbo); FOTOS.idx = 0; FOTOS.error = ''; pintarFoto(); return; }   // otro punto: sustituye a la anterior
+    integrarFotos(ordenarFotos(l, rumbo), elegida);
   });
   if (fallos.length) log('error', 'fotos', fallos.join(' · '));
   if (n !== FOTOS.pedido) return;               // llegó otra petición más nueva
@@ -2093,14 +2153,9 @@ async function mostrarFotos(ll, rumbo, { reproduccion = false, track = null, mir
   }
   // Un tramo sin imagen de la calle no vacía la ficha en plena reproducción: se queda la anterior y se avisa
   if (reproduccion && !lista.length && FOTOS.lista.length) { $('fotoMeta').textContent = fallos.length ? 'No se pudo consultar: ' + fallos.join(' · ') : 'Sin imagen de la calle en este tramo'; return; }
-  // Prioriza las fotos que miran hacia donde va la ruta
-  if (Number.isFinite(rumbo)) {
-    const peso = f => f.dist + (Number.isFinite(f.rumbo) ? Math.abs(((f.rumbo - rumbo + 540) % 360) - 180) / 6 : 15);
-    lista.sort((a, b) => rangoFoto(a) - rangoFoto(b) || (a.ajena ? a.alMonumento - b.alMonumento : peso(a) - peso(b)));
-  }
-  FOTOS.lista = lista; FOTOS.idx = elegida == null ? 0 : Math.max(0, lista.findIndex(f => f.id === elegida));
+  if (reproduccion) { FOTOS.lista = ordenarFotos(lista, rumbo); FOTOS.idx = 0; }
   FOTOS.error = !lista.length && fallos.length ? 'No se pudo consultar: ' + fallos.join(' · ') : '';
-  pintarFoto();
+  if (reproduccion || !lista.length) pintarFoto(); else integrarFotos(ordenarFotos(lista, rumbo), elegida);
   if (prefs.ovGsv && !reproduccion && track && (mira || lista.some(f => f.ajena))) completarAjenas(mira || { lat: ll.lat, lon: ll.lng }, n).catch(() => {});
 }
 function mostrarFotosTrack(i, opciones) {

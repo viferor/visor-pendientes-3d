@@ -518,3 +518,28 @@ await test('WM3', 'Wikimedia: si el buscador está saturado, los puntos se reint
   m.queryTerrainElevation = ([, la]) => Math.abs(la - 0.005) < 0.001 ? 900 : 0;
   eq(a.tapadoPorTerreno([0, 0.01]), true, 'con un monte en medio');
 });
+
+await test('FV37', 'Fotos: no espera a la fuente más lenta, descansa de la que falla y no cambia la foto que se mira', async () => {
+  let pano = 0, soltar;
+  const lenta = new Promise(r => { soltar = r; });
+  const app = loadApp({ fetchImpl: u => { u = String(u); if (/panoramax/.test(u)) { pano++; return resp({}, 500); } if (/mapillary/.test(u)) return lenta.then(mlyOK); return /streetview\/metadata/.test(u) ? gsvOK() : resp({}); } });
+  const a = app.api(); await arrancada(a);
+  Object.assign(a.prefs, { ovGsv: true, ovPano: true, ovMly: true, mlyToken: 'MLY|x' }); a.FGSV.modo = 'embed';
+  const p = a.mostrarFotos(P0, NaN); await espera(10);
+  eq(a.FOTOS.lista[0] && a.FOTOS.lista[0].fuente, 'Google Street View', 'la de Google sale sin esperar a Mapillary');
+  const vista = a.FOTOS.lista[a.FOTOS.idx];
+  soltar(); await p;
+  assert(a.FOTOS.lista.some(f => f.fuente === 'Mapillary'), 'la lenta se añade después');
+  eq(a.FOTOS.lista[a.FOTOS.idx], vista, 'sin cambiar la que se mira');
+  const antes = pano; await a.mostrarFotos(P0, NaN);
+  eq(pano, antes, 'Panoramax, que falló, descansa un minuto');
+});
+await test('WM4', 'Wikimedia: la foto tocada se enseña al momento, aunque la API no conteste', async () => {
+  const app = loadApp({ fetchImpl: () => new Promise(() => {}) }), a = app.api(); await arrancada(a).catch(() => {});
+  a.prefs.ovWm = true;
+  a.WM.pts.set(9, { geometry: { coordinates: [-17, 32.7] }, properties: { id: 9, t: 'Pico', titulo: 'Pico Ruivo.jpg' } });
+  a.mostrarFotos({ lng: -17, lat: 32.7 }, 0, { elegida: 9 });
+  eq(a.FOTOS.lista[0].id, 9, 'ya está en la ficha');
+  assert(/FilePath\/Pico_Ruivo\.jpg\?width=960/.test(a.FOTOS.lista[0].img), a.FOTOS.lista[0].img);
+  assert(/^Pico/.test(app.el('fotoMeta').textContent), app.el('fotoMeta').textContent);
+});
