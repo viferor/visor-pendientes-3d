@@ -56,7 +56,7 @@ body.no-profile{--profile-h:0px}
 #collapse{background:none;border:1px solid var(--line);color:var(--muted);border-radius:6px;width:30px;height:30px;cursor:pointer;font:600 16px/1 var(--body)}
 #infoEncuadre2{background:none;border:1px solid var(--line);color:var(--muted);border-radius:6px;width:30px;height:30px;cursor:pointer;font:600 14px/1 var(--display)}
 /* Panel plegado: se queda solo el botón «+», sin el título ni el recuadro, para no tapar el mapa */
-#panel.plegado{width:auto;background:none;backdrop-filter:none;-webkit-backdrop-filter:none;border-color:transparent;overflow:visible}
+#panel.plegado{width:auto !important;background:none;backdrop-filter:none;-webkit-backdrop-filter:none;border-color:transparent;overflow:visible}
 #panel.plegado header{padding:0;border-bottom:0;justify-content:flex-end}
 #panel.plegado h1{display:none}
 #panel.plegado #collapse{margin:6px;background:var(--panel);border-color:var(--line)}
@@ -242,7 +242,7 @@ body.ligero.foto-grande #fotoCard.google.fijo .giro{display:block;flex:none;min-
 /* Modo ligero: fuera lo que más cuesta de pintar */
 body.ligero *{backdrop-filter:none !important;-webkit-backdrop-filter:none !important;filter:none !important;text-shadow:none}
 body.ligero .visita b,body.ligero .btn{box-shadow:none}
-body.ligero #panel,body.ligero #player,body.ligero #live,body.ligero #fotoCard{background:var(--panel-solid)}
+body.ligero #panel:not(.plegado),body.ligero #player,body.ligero #live,body.ligero #fotoCard{background:var(--panel-solid)}
 body.ligero .btn:focus-visible,body.ligero button:focus-visible{outline:3px solid var(--paint);outline-offset:2px}
 #fotoCard .foto-img{position:relative;aspect-ratio:4/3;max-width:100%;border-radius:6px;overflow:hidden;background:#000;display:grid;place-items:center}
 #fotoCard img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}   /* entera: rellenar el hueco recortaba mucho, sobre todo en pantallas anchas */
