@@ -497,6 +497,7 @@ await test('BD1', 'Destinos: la lista es coherente y sin repetidos', () => {
   const { a } = abrir(), l = a.BIB.lista;
   eq(new Set(l.map(a.bibClave)).size, l.length, 'sin repetir sitio');
   const es = l.filter(c => c.region === 'España'); eq(es.length, 624, 'España'); eq(l.length, 804, 'en total');
+  eq(l.filter(c => c.top).slice(0, 3).map(c => c.nombre).join(), 'Córdoba,Granada,Sevilla', 'orden de las imprescindibles');
   eq(new Set(es.map(c => c.zona)).size, 18, 'comunidades'); eq(new Set(es.map(c => c.nombre)).size > 620, true, 'nombres');
   for (const c of es) assert(c.zona === 'Canarias' ? c.lat > 27 && c.lat < 29.5 && c.lon < -13 : c.lat > 35 && c.lat < 43.9 && c.lon > -9.4 && c.lon < 4.4, 'fuera de España: ' + JSON.stringify(c));
   for (const c of l) assert(c.nombre && c.pais && Math.abs(c.lat) < 70 && Math.abs(c.lon) <= 180 && [0, 3, 6].includes(c.radio), JSON.stringify(c));
