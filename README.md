@@ -30,6 +30,12 @@ un punto y guardar el mapa de una ruta para usarla sin cobertura.
 - Dibujo a mano alzada arrastrando el dedo (con dos dedos se mueve el mapa).
 - Exportación a GPX y uso de la hoja de compartir del móvil.
 
+### Fotos de la zona (Wikimedia Commons)
+
+- Capa de puntos naranjas con las fotos libres que tienen coordenadas (cumbres, miradores, senderos, monumentos), sin
+  clave ni coste. Se piden al mover el mapa, desde zoom 10, hasta 10 km alrededor y 500 por consulta; juntas se agrupan.
+- Tocar un punto abre su foto con título, autor y licencia. No se mezclan con Street View durante la reproducción.
+
 ### Ruta turística
 
 - Se escribe una ciudad (Nominatim) y se crea un recorrido, a pie o en bici, por sus monumentos más conocidos:

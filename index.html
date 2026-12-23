@@ -299,7 +299,7 @@ body.foto-grande #profile{z-index:3}
 #mlyToken{width:100%;font-size:12.5px}
 /* Al reproducir no hace falta el título del panel */
 body.playing #panel h1{display:none}
-@media (max-width:640px){ #fotoCard{width:min(230px, calc(100% - 24px))} }
+@media (max-width:640px){ #fotoCard{width:min(264px, calc(100% - 24px))} }
 #playBtn{flex:none;width:40px;height:40px;border-radius:50%;border:0;background:var(--paint);color:#1b1a0c;font:700 16px/1 var(--body);cursor:pointer}
 #playBtn:focus-visible{outline:2px solid #fff;outline-offset:2px}
 #playProgress{flex:1;min-width:60px;accent-color:var(--paint)}
@@ -515,6 +515,7 @@ body.layout .movable *{pointer-events:none}
             (Google Cloud → Credenciales → la clave → Sitios web: <b>visor-pendientes-3d.vercel.app/*</b>).
             Las calles en azul necesitan además «Map Tiles API»; sin ella solo se colorea la ruta.</p>
           </div>
+          <label class="check"><input type="checkbox" id="ovWm"> Fotos de la zona · Wikimedia Commons (puntos naranjas)</label>
           <label class="check"><input type="checkbox" id="ovPano"> Fotos a pie de camino · Panoramax</label>
           <label class="check"><input type="checkbox" id="ovMly"> Fotos a pie de camino · Mapillary</label>
           <div class="stack" id="mlyTokenRow">
@@ -592,6 +593,7 @@ body.layout .movable *{pointer-events:none}
             Mapillary (© Mapillary, CC BY-SA). Street View: imágenes y mapa de cobertura © Google (Maps Embed API, Street View metadata y Map Tiles API).</p>
             <p class="ldt"><b>Relieve 3D:</b> Terrain Tiles (Mapzen / AWS Open Data).</p>
             <p class="ldt"><b>Cálculo de rutas:</b> OSRM (servidor público de FOSSGIS) y BRouter (brouter.de) · datos © colaboradores de OpenStreetMap.</p>
+            <p class="ldt"><b>Fotos de la zona:</b> Wikimedia Commons (autor y licencia en cada foto).</p>
             <p class="ldt"><b>Rutas turísticas:</b> ciudades de Nominatim (© colaboradores de OpenStreetMap, ODbL) y monumentos de Wikidata (CC0). Textos y fotos de las fichas: Wikipedia (CC BY-SA) y Wikimedia Commons (licencia de cada autor).</p>
             <p class="ldt"><b>Mapa:</b> MapLibre GL JS (BSD).</p>
             <p class="ldt">Las consultas al Catastro y a la Junta de Andalucía se hacen a través de este sitio para
@@ -743,7 +745,7 @@ const WMT = /\.vercel\.app$/.test(location.hostname) ? location.origin + '/wmt' 
 const CAT = /\.vercel\.app$/.test(location.hostname) ? location.origin + '/catastro' : 'https://ovc.catastro.meh.es';
 // Servicios WMS de la REDIAM (Junta de Andalucía), también a través de Vercel
 const RED = /\.vercel\.app$/.test(location.hostname) ? location.origin + '/rediam' : 'https://www.juntadeandalucia.es/medioambiente/mapwms';
-const prefs = Object.assign({ exag: 1.5, labels: true, profile: true, alpha: 86, route: 'bike', seglen: 'auto', basemap: 'sat', follow: true, arrows: true, arrowStep: 'auto', playAlpha: 86, ovMtb: false, ovHike: false, ovLite: false, cyclosmAlpha: 100, ovNames: true, ovEdif: true, ovCat: false, catAlpha: 80, ovVvpp: false, ovMontes: false, ovCatRuta: true, ovPano: false, ovMly: false, mlyToken: '', ovGsv: false, gKey: '', player: true, svOff: 0, svPit: 0, svZoom: 1, tourModo: 'foot', tourN: 12, tourRadio: 3, tourCircular: true, tourParar: true, tourSv: true },
+const prefs = Object.assign({ exag: 1.5, labels: true, profile: true, alpha: 86, route: 'bike', seglen: 'auto', basemap: 'sat', follow: true, arrows: true, arrowStep: 'auto', playAlpha: 86, ovMtb: false, ovHike: false, ovLite: false, cyclosmAlpha: 100, ovNames: true, ovEdif: true, ovCat: false, catAlpha: 80, ovVvpp: false, ovMontes: false, ovCatRuta: true, ovWm: false, ovPano: false, ovMly: false, mlyToken: '', ovGsv: false, gKey: '', player: true, svOff: 0, svPit: 0, svZoom: 1, tourModo: 'foot', tourN: 12, tourRadio: 3, tourCircular: true, tourParar: true, tourSv: true },
   (() => { try { return JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch (e) { return {}; } })());
 function savePrefs() { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (e) {} }
 
@@ -1659,7 +1661,7 @@ function clearSelection() { S.sel = null; hoverOut(); if (PUNTO_TRACK) PUNTO_TRA
 // mostrar fuera de Google Maps; se ofrece un enlace que abre Street View en el punto, mirando al rumbo.
 const PANO_API = 'https://api.panoramax.xyz/api';
 const FOTOS = { lista: [], idx: 0, ll: null, rumbo: 0, pedido: 0, ultimo: null, ultimoT: 0 };
-const fotosActivas = () => prefs.ovGsv || prefs.ovPano || (prefs.ovMly && !!prefs.mlyToken);
+const fotosActivas = () => prefs.ovGsv || prefs.ovWm || prefs.ovPano || (prefs.ovMly && !!prefs.mlyToken);
 function enlaceStreetView(lat, lon, rumbo) {
   return `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat.toFixed(6)},${lon.toFixed(6)}` +
     (Number.isFinite(rumbo) ? `&heading=${Math.round(((rumbo % 360) + 360) % 360)}` : '');
@@ -1695,11 +1697,66 @@ async function fotosMapillary(ll, radio) {
     ver: `https://www.mapillary.com/app/?pKey=${encodeURIComponent(f.id)}&focus=photo`
   } : null).filter(Boolean);
 }
+/* Wikimedia Commons: fotos libres con su sitio (monumentos, cumbres, miradores, senderos). Sin clave ni coste. */
+const WM_API = 'https://commons.wikimedia.org/w/api.php?format=json&origin=*&action=query';
+const WM = { pts: new Map(), zonas: [], n: 0, t: 0, max: 6000 };
+const wmEsFoto = t => /\.(jpe?g|png|webp|tiff?)$/i.test(t);
+const wmNombre = t => t.replace(/^[^:]+:/, '').replace(/\.[a-z]+$/i, '').replace(/_/g, ' ');
+// Solo texto: después se pone siempre con textContent
+const sinHtml = h => { let t = null; try { t = new DOMParser().parseFromString(String(h || ''), 'text/html').body.textContent; } catch (e) {} return (t == null ? String(h || '').replace(/<[^>]*>/g, ' ') : t).replace(/\s+/g, ' ').trim(); };
+async function wmCerca(lat, lon, radio, limite) {
+  const j = await turJson(`${WM_API}&list=geosearch&gsnamespace=6&gscoord=${lat.toFixed(6)}|${lon.toFixed(6)}&gsradius=${Math.round(Math.max(10, Math.min(10000, radio)))}&gslimit=${limite}`, 20000, 'Wikimedia Commons');
+  if (j.error) throw new Error('Wikimedia Commons: ' + (j.error.info || j.error.code));
+  return ((j.query && j.query.geosearch) || []).filter(x => wmEsFoto(x.title));
+}
+async function fotosWikimedia(ll, radio) {
+  const l = (await wmCerca(ll.lat, ll.lng, radio, 50)).slice(0, 50);
+  if (!l.length) return [];
+  const j = await turJson(`${WM_API}&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=1280&iiextmetadatafilter=Artist|LicenseShortName|DateTimeOriginal&pageids=${l.map(x => x.pageid).join('|')}`, 20000, 'Wikimedia Commons');
+  const p = (j.query && j.query.pages) || {};
+  return l.map(x => {
+    const i = p[x.pageid] && p[x.pageid].imageinfo && p[x.pageid].imageinfo[0];
+    if (!i || !(i.thumburl || i.url)) return null;
+    const m = i.extmetadata || {}, v = k => m[k] ? sinHtml(m[k].value) : '', f = /\d{4}(-\d\d(-\d\d)?)?/.exec(v('DateTimeOriginal'));
+    return { fuente: 'Wikimedia Commons', id: x.pageid, lat: x.lat, lon: x.lon, img: i.thumburl || i.url, ver: i.descriptionurl, titulo: wmNombre(x.title),
+      credito: v('Artist').slice(0, 60), licencia: v('LicenseShortName'), fecha: f ? f[0] : null, esferica: /\b360\b|photosphere|equirect/i.test(x.title) };
+  }).filter(Boolean);
+}
+// Puntos del mapa: al moverse se piden las fotos de lo que se ve (hasta 10 km alrededor y 500 por consulta)
+async function cargarPuntosWm() {
+  if (!prefs.ovWm || PLAY.on || !map.getSource('wm') || map.getZoom() < 10) return;
+  const c = map.getCenter(), w = map.getContainer(), e = map.unproject([w.clientWidth, w.clientHeight]);
+  // Con el mapa inclinado la esquina de abajo es la cercana; se añade margen para lo que se ve a lo lejos
+  const radio = Math.min(10000, Math.max(300, 1.8 * haversine({ lat: c.lat, lon: c.lng }, { lat: e.lat, lon: e.lng })));
+  if (WM.zonas.some(z => haversine(z, { lat: c.lat, lon: c.lng }) + radio * 0.6 <= z.r)) return;
+  const n = ++WM.n;
+  let l;
+  try { l = await wmCerca(c.lat, c.lng, radio, 500); } catch (x) { return; }        // ya queda en el registro
+  WM.zonas.push({ lat: c.lat, lon: c.lng, r: l.length >= 450 ? l[l.length - 1].dist : radio });
+  if (WM.zonas.length > 80) WM.zonas.shift();
+  if (WM.pts.size > WM.max) { WM.pts.clear(); WM.zonas = WM.zonas.slice(-1); }
+  for (const x of l) WM.pts.set(x.pageid, { type: 'Feature', geometry: { type: 'Point', coordinates: [x.lon, x.lat] }, properties: { id: x.pageid, t: wmNombre(x.title) } });
+  if (n === WM.n || l.length) map.getSource('wm').setData({ type: 'FeatureCollection', features: [...WM.pts.values()] });
+}
+map.on('moveend', () => { if (!prefs.ovWm) return; clearTimeout(WM.t); WM.t = setTimeout(cargarPuntosWm, 500); });
+// Toque sobre un punto naranja: abre esa foto; sobre un grupo, se acerca. true si había algo
+function tocarPuntoWm(px) {
+  if (!prefs.ovWm || !map.getLayer('wm-pt')) return false;
+  const l = map.queryRenderedFeatures([[px[0] - 12, px[1] - 12], [px[0] + 12, px[1] + 12]], { layers: ['wm-pt', 'wm-grupo'] });
+  if (!l.length) return false;
+  const a = l.map(f => { const q = map.project(f.geometry.coordinates); return { f, d: Math.hypot(q.x - px[0], q.y - px[1]) }; }).sort((x, y) => x.d - y.d)[0].f, [lng, lat] = a.geometry.coordinates;
+  if (a.properties.point_count) { map.easeTo({ center: [lng, lat], zoom: Math.min(18, map.getZoom() + 2.2), duration: 600 }); return true; }
+  if (PUNTO_FOTO) PUNTO_FOTO.setLngLat([lng, lat]).addTo(map);
+  mostrarFotos({ lng, lat }, map.getBearing(), { elegida: a.properties.id });
+  return true;
+}
 // Fotos a menos de `radio` metros, de la más cercana a la más lejana. Si una fuente falla, se usan las demás.
 async function fotosCerca(ll, radio = 50, alLlegarGoogle = null) {
   const tareas = [];
   if (prefs.ovGsv) tareas.push(fotosGoogle(ll, radio));
   if (prefs.ovGsv && FOTOS.mira) tareas.push(fotosAjenas(FOTOS.mira));
+  // Al reproducir con Street View no se mezclan: ahí mandan las de la calle
+  if (prefs.ovWm && !(FOTOS.enMarcha && prefs.ovGsv)) tareas.push(fotosWikimedia(FOTOS.mira ? { lat: FOTOS.mira.lat, lng: FOTOS.mira.lon } : ll, FOTOS.mira ? 100 : radio));
   if (prefs.ovPano) tareas.push(fotosPanoramax(ll, radio));
   if (prefs.ovMly && prefs.mlyToken) tareas.push(fotosMapillary(ll, radio));
   if (alLlegarGoogle && prefs.ovGsv && tareas.length > 1) tareas[0].then(l => {
@@ -1715,7 +1772,7 @@ async function fotosCerca(ll, radio = 50, alLlegarGoogle = null) {
   return { lista: lista.filter(f => f.dist <= radio).sort((a, b) => rangoFoto(a) - rangoFoto(b) || (a.ajena ? a.alMonumento - b.alMonumento : a.dist - b.dist)), fallos };
 }
 // Botones para elegir la fuente (Google, Panoramax, Mapillary) cuando en el punto hay de varias
-const NOMBRE_CORTO = { 'Google Street View': 'Google', 'Street View de particulares': 'Particulares', Panoramax: 'Panoramax', Mapillary: 'Mapillary' };
+const NOMBRE_CORTO = { 'Google Street View': 'Google', 'Street View de particulares': 'Particulares', 'Wikimedia Commons': 'Wikimedia', Panoramax: 'Panoramax', Mapillary: 'Mapillary' };
 function pintarFuentes() {
   const box = $('fotoFuentes'), fuentes = [];
   for (const f of FOTOS.lista) if (!fuentes.includes(f.fuente)) fuentes.push(f.fuente);
@@ -1778,6 +1835,10 @@ function pintarMetaFoto() {
   const f = FOTOS.lista[FOTOS.idx], varias = FOTOS.lista.length > 1;
   if (!f) return;
   const fecha = f.fecha ? new Date(f.fecha).toLocaleDateString('es-ES', { year: 'numeric', month: 'short' }) : '';
+  if (f.fuente === 'Wikimedia Commons') {     // la licencia pide nombrar al autor
+    $('fotoMeta').textContent = [f.titulo, f.credito, f.licencia, fecha, `a ${Math.round(f.dist)} m`].filter(Boolean).join(' · ');
+    return;
+  }
   $('fotoMeta').textContent = `${f.ajena || f.autor ? 'Foto de ' + (f.autor || 'un particular') : f.fuente} · a ${Math.round(f.dist)} m${f.esferica ? ' · 360°' : ''}${fecha ? ' · ' + fecha : ''}` +
     (varias && !f.ajena ? ` · ${FOTOS.idx + 1}/${FOTOS.lista.length}` : '');
 }
@@ -1895,7 +1956,7 @@ function idxAdelantado(i) {
 // Busca y enseña las fotos alrededor de un punto. En la reproducción se pide como mucho cada 3 s y
 // solo si el punto se ha movido más de 60 m, para no saturar los servicios.
 // track: { i, dir } si es un punto de la ruta; mira: lugar hacia el que orientar la imagen (un monumento)
-async function mostrarFotos(ll, rumbo, { reproduccion = false, track = null, mira = null } = {}) {
+async function mostrarFotos(ll, rumbo, { reproduccion = false, track = null, mira = null, elegida = null } = {}) {
   if (!fotosActivas()) return;
   if (reproduccion) {
     const ahora = Date.now();
@@ -1910,7 +1971,7 @@ async function mostrarFotos(ll, rumbo, { reproduccion = false, track = null, mir
   if ($('fotoCard').hidden) fgsvVaciar();       // al volver a abrir no se enseña la imagen de otro sitio
   if (!reproduccion) { FOTOS.lista = []; FOTOS.idx = 0; FOTOS.error = ''; $('fotoMeta').textContent = 'Buscando fotos…'; $('fotoCard').hidden = false; }
   // La de Google se enseña en cuanto llega, sin esperar a que contesten Panoramax y Mapillary
-  const { lista, fallos } = await fotosCerca(ll, 50, g => {
+  const { lista, fallos } = await fotosCerca(ll, 50, elegida != null ? null : g => {
     if (n !== FOTOS.pedido || !g.length) return;
     FOTOS.lista = g; FOTOS.idx = 0; FOTOS.error = ''; pintarFoto();
   });
@@ -1928,7 +1989,7 @@ async function mostrarFotos(ll, rumbo, { reproduccion = false, track = null, mir
     const peso = f => f.dist + (Number.isFinite(f.rumbo) ? Math.abs(((f.rumbo - rumbo + 540) % 360) - 180) / 6 : 15);
     lista.sort((a, b) => rangoFoto(a) - rangoFoto(b) || (a.ajena ? a.alMonumento - b.alMonumento : peso(a) - peso(b)));
   }
-  FOTOS.lista = lista; FOTOS.idx = 0;
+  FOTOS.lista = lista; FOTOS.idx = elegida == null ? 0 : Math.max(0, lista.findIndex(f => f.id === elegida));
   FOTOS.error = !lista.length && fallos.length ? 'No se pudo consultar: ' + fallos.join(' · ') : '';
   pintarFoto();
   if (prefs.ovGsv && !reproduccion && track && (mira || lista.some(f => f.ajena))) completarAjenas(mira || { lat: ll.lat, lon: ll.lng }, n).catch(() => {});
@@ -2097,16 +2158,32 @@ async function applyFotoLayers() {
     map.addLayer({ id: 'mly-img', type: 'circle', source: 'mly', 'source-layer': 'image', minzoom: 15,
       paint: { 'circle-radius': 4, 'circle-color': '#35af6d', 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 } }, antes);
   }
+  if (prefs.ovWm && !map.getSource('wm')) {
+    map.addSource('wm', { type: 'geojson', data: { type: 'FeatureCollection', features: [...WM.pts.values()] }, cluster: true, clusterRadius: 34, clusterMaxZoom: 15,
+      attribution: 'Fotos: Wikimedia Commons' });
+    map.addLayer({ id: 'wm-grupo', type: 'circle', source: 'wm', filter: ['has', 'point_count'],
+      paint: { 'circle-radius': ['step', ['get', 'point_count'], 11, 10, 14, 50, 18], 'circle-color': '#ff8a1f', 'circle-opacity': 0.9, 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 } });
+    map.addLayer({ id: 'wm-num', type: 'symbol', source: 'wm', filter: ['has', 'point_count'],
+      layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-font': ['Noto Sans Regular'], 'text-size': 12.5, 'text-allow-overlap': true }, paint: { 'text-color': '#1b1207' } });
+    map.addLayer({ id: 'wm-pt', type: 'circle', source: 'wm', filter: ['!', ['has', 'point_count']],
+      paint: { 'circle-radius': 7, 'circle-color': '#ff8a1f', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
+  }
   const vis = (on, ids) => ids.forEach(id => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'));
+  vis(prefs.ovWm, ['wm-grupo', 'wm-num', 'wm-pt']);
+  cargarPuntosWm();
   vis(prefs.ovPano, ['pano-seq', 'pano-pic']);
   vis(prefs.ovMly && !!prefs.mlyToken, ['mly-seq', 'mly-img']);
   if (!fotosActivas()) $('fotoCard').hidden = true;
 }
 function syncFotoControles() {
-  $('ovPano').checked = prefs.ovPano; $('ovMly').checked = prefs.ovMly;
+  $('ovWm').checked = prefs.ovWm; $('ovPano').checked = prefs.ovPano; $('ovMly').checked = prefs.ovMly;
   $('mlyToken').value = prefs.mlyToken || '';
   $('mlyTokenRow').hidden = !prefs.ovMly;
 }
+$('ovWm').addEventListener('change', e => {
+  prefs.ovWm = e.target.checked; savePrefs(); applyFotoLayers();
+  if (prefs.ovWm) setStatus(map.getZoom() < 10 ? 'Acércate un poco más en el mapa para ver los puntos naranjas con fotos.' : 'Puntos naranjas: fotos de la zona (Wikimedia Commons). Toca uno para verla.');
+});
 $('ovPano').addEventListener('change', e => {
   prefs.ovPano = e.target.checked; savePrefs(); applyFotoLayers();
   if (prefs.ovPano) setStatus('Fotos en azul (Panoramax). Toca el track o el perfil para ver la foto más cercana.');
@@ -2880,6 +2957,7 @@ function initToqueTrack() {
     if (Math.hypot(e.clientX - ini.x, e.clientY - ini.y) > 8 || Date.now() - ini.t > 700) return;
     const rect = map.getCanvas().getBoundingClientRect();
     const px = [e.clientX - rect.left, e.clientY - rect.top];
+    if (tocarPuntoWm(px)) return;
     const ll = map.unproject(px);
     // Con Street View o fotos activados, tocar fuera del track enseña la imagen de ESE punto del mapa
     // (Street View de Google primero y, si no hay, las fotos de las otras fuentes elegidas), mirando

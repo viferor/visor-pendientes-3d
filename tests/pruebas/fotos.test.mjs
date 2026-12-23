@@ -461,3 +461,24 @@ await test('FV34', 'Flecha en el mapa: sigue el giro de la imagen con el dedo, l
   app.el('fotoCerrar').click();
   eq(a.FLECHA.rumbo, null, 'sin ficha no hay flecha');
 });
+
+await test('WM1', 'Wikimedia: pinta los puntos de la zona, no repite la consulta y al tocar uno abre esa foto con autor y licencia', async () => {
+  let n = 0;
+  const G = [{ pageid: 5, title: 'File:Pico Ruivo.jpg', lat: 32.76, lon: -16.94, dist: 5 }, { pageid: 6, title: 'File:Vereda_do_Areeiro 360.jpg', lat: 32.7601, lon: -16.94, dist: 12 }, { pageid: 7, title: 'File:Mapa.svg', lat: 32.76, lon: -16.94, dist: 1 }];
+  const app = loadApp({ fetchImpl: u => { u = String(u); if (!/commons\.wikimedia/.test(u)) return resp({});
+    if (/list=geosearch/.test(u)) { n++; return resp({ query: { geosearch: G } }); }
+    return resp({ query: { pages: Object.fromEntries(G.slice(0, 2).map(g => [g.pageid, { imageinfo: [{ thumburl: `https://upload/${g.pageid}.jpg`, descriptionurl: 'https://commons/x', extmetadata: { Artist: { value: 'Ana' }, LicenseShortName: { value: 'CC BY-SA 4.0' }, DateTimeOriginal: { value: '2021-05-02 10:00:00' } } }] }])) } }); } }), a = app.api();
+  await arrancada(a);
+  a.prefs.ovWm = true; await a.applyFotoLayers(); await espera(20);
+  eq(a.WM.pts.size, 2, 'puntos (el SVG no es una foto)');
+  const antes = n; await a.cargarPuntosWm();
+  eq(n, antes, 'la zona ya cargada no se vuelve a pedir');
+  app.mapStub.addLayer({ id: 'wm-pt' }); app.mapStub.project = () => ({ x: 100, y: 100 });
+  app.mapStub.queryRenderedFeatures = () => [{ geometry: { coordinates: [-16.94, 32.7601] }, properties: { id: 6 } }];
+  eq(a.tocarPuntoWm([100, 100]), true, 'toque en un punto'); await espera(20);
+  eq(a.FOTOS.lista[a.FOTOS.idx].id, 6, 'abre la tocada');
+  const m = app.el('fotoMeta').textContent;
+  assert(/^Vereda do Areeiro 360 · Ana · CC BY-SA 4\.0 · /.test(m), m);
+  app.mapStub.queryRenderedFeatures = () => [];
+  eq(a.tocarPuntoWm([100, 100]), false, 'fuera de los puntos sigue el toque normal');
+});
