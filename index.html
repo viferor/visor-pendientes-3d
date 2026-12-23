@@ -272,7 +272,7 @@ body.sv-full #profile{z-index:3}
   width:44px;height:64px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:#eef3ee;font-size:30px;line-height:1;cursor:pointer}
 #svfAnt{left:10px}
 #svfSig{right:10px}
-#svBtn{flex:none;background:rgba(255,255,255,.06);border:1px solid var(--line);color:inherit;border-radius:8px;padding:4px 8px;cursor:pointer;font-size:16px}
+#svBtn,#playerDestinos{flex:none;background:rgba(255,255,255,.06);border:1px solid var(--line);color:inherit;border-radius:8px;padding:4px 8px;cursor:pointer;font-size:16px}
 #svBtn.on{background:var(--paint);color:#111}
 #playerCerrar{flex:none;background:none;border:0;color:var(--muted);font-size:22px;line-height:1;padding:2px 4px;cursor:pointer}
 #fotoCard #fotoVacia{color:var(--muted);font-size:12.5px;padding:12px;text-align:center}
@@ -368,6 +368,11 @@ body.mando .btn.primary:focus,body.mando #playBtn:focus,body.mando .on:focus{out
 @media (max-width:640px){ #biblio h2{flex:1 1 55%} #biblioCerrar{order:1} #biblioBuscar,#biblioAzar{order:2} #biblioBuscar{max-width:none} }
 #mandoLista{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:60;display:flex;flex-direction:column;gap:8px;max-height:84%;overflow:auto;min-width:300px;padding:14px;background:var(--panel-solid);border:1px solid var(--line);border-radius:12px}
 #mandoLista[hidden],#mandoAyuda[hidden]{display:none}
+/* La barra de avance usa ◀ ▶: los botones van antes, para llegar a ellos con el mando */
+body.ligero #playerGrip{order:-4}
+body.ligero #playBtn{order:-3}
+body.ligero #playerDestinos{order:-2}
+body.ligero #svBtn{order:-1}
 #mandoAyuda{position:absolute;left:50%;top:18px;transform:translateX(-50%);z-index:40;padding:10px 16px;border-radius:10px;background:rgba(13,18,16,.92);color:#fff;font:600 15px var(--body);white-space:nowrap}
 #live b{display:block;font:700 22px/1 var(--display)}
 #live small{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-top:2px}
@@ -456,6 +461,7 @@ body.layout .movable *{pointer-events:none}
 
     <div id="tourTools" class="box" hidden>
       <h2>Ruta turística</h2>
+      <button class="btn" id="tourDestinos" type="button">Destinos del mundo</button>
       <form id="tourForm" class="row">
         <input type="text" id="tourCiudad" placeholder="Ciudad (p. ej. Granada)" aria-label="Ciudad" maxlength="80" autocomplete="off" enterkeyhint="search" style="flex:2;width:auto">
         <button class="btn primary" id="tourBuscar" type="submit">Buscar</button>
@@ -707,6 +713,7 @@ body.layout .movable *{pointer-events:none}
     <button type="button" id="playBtn" aria-label="Reproducir">▶</button>
     <input type="range" id="playProgress" min="0" max="1000" value="0" aria-label="Posición en la ruta">
     <button type="button" id="svBtn" aria-pressed="false" title="Street View a pantalla completa, siguiendo la reproducción">📷</button>
+    <button type="button" id="playerDestinos" aria-label="Elegir otro destino" title="Elegir otro destino" hidden>🌍</button>
     <button type="button" id="playerCerrar" aria-label="Cerrar el reproductor" title="Cerrar el reproductor (se vuelve a abrir en Ajustes)">×</button>
   </div>
   <div class="prow">
@@ -4613,6 +4620,7 @@ function ponerVisitas(visitas) {
     return new maplibregl.Marker({ element: el, anchor: 'top', offset: [0, -15] }).setLngLat([v.lon, v.lat]).addTo(map);
   });
   nombresVisitas();
+  $('playerDestinos').hidden = !S.visitas.length;      // 🌍 en el reproductor, solo en rutas turísticas
 }
 function nombresVisitas() { document.body.classList.toggle('ver-nombres', map.getZoom() >= 15.5); }
 map.on('zoomend', nombresVisitas);
@@ -5774,8 +5782,9 @@ async function bibAbrirGuardada(clave) {
 async function bibViajar(c) {
   const clave = c.clave || bibClave(c), vez = ++BIB.vez;
   cerrarBiblio();
+  BIB.ultimo = clave;
   if (PLAY.on) pausePlay();
-  cerrarVisita();
+  cerrarVisita(); fotoGrande(false);
   abrirTour(); $('tourCiudad').value = c.nombre; $('tourCiudades').hidden = true;
   let ok = await bibAbrirGuardada(clave);
   if (!ok && c.lat != null) { await elegirCiudad(c); ok = !!TUR.resumen; }
@@ -5811,7 +5820,7 @@ function pintarBiblio() {
   const l = mias ? BIB.indice : BIB.lista.filter(c => q ? sinTildes(c.nombre + ' ' + (c.zona || '') + ' ' + c.pais).includes(q) : BIB.tab === 'top' ? c.top : enEs ? (BIB.zona ? c.zona === BIB.zona : c.destaca) : c.region === BIB.tab);
   for (const c of l) {
     const d = document.createElement('div'), b = document.createElement('button'), n = document.createElement('b'), s = document.createElement('small');
-    d.className = 'destino'; b.type = 'button'; b.className = 'ir'; n.textContent = c.nombre;
+    d.className = 'destino'; b.type = 'button'; b.className = 'ir'; b.dataset.clave = c.clave || bibClave(c); n.textContent = c.nombre;
     s.textContent = mias ? c.resumen : (c.zona || c.pais) + (guard.has(bibClave(c)) ? ' · guardada' : '') + (c.pocoSv ? ' · poco Street View' : '');
     b.appendChild(n); b.appendChild(s); b.addEventListener('click', () => bibViajar(c)); d.appendChild(b);
     if (mias) {
@@ -5823,14 +5832,19 @@ function pintarBiblio() {
   $('biblioVacio').hidden = !!l.length;
   $('biblioVacio').textContent = mias ? 'Aquí aparecerán las rutas turísticas que vayas creando, para abrirlas al instante.' : 'Ese destino no está en la lista. Búscalo en «Ruta turística»: funciona con cualquier ciudad.';
 }
-async function abrirBiblio() {
+async function abrirBiblio(e) {
+  BIB.desde = e && e.currentTarget || $('playerDestinos');
+  if (PLAY.on) pausePlay();
   await BIB_LISTO;
   $('biblioBuscar').value = ''; $('biblio').hidden = false; pintarBiblio();
-  if (MANDO.on) mandoFoco($('biblioLista').querySelector('.ir') || $('biblioCerrar'));
+  // Se vuelve a la misma región y al último destino elegido
+  const ult = BIB.ultimo && [...$('biblioLista').querySelectorAll('.ir')].find(b => b.dataset.clave === BIB.ultimo);
+  if (ult) ult.scrollIntoView({ block: 'center' });
+  if (MANDO.on) mandoFoco(ult || $('biblioLista').querySelector('.ir') || $('biblioCerrar'));
 }
 function cerrarBiblio() { $('biblio').hidden = true; }
-$('abrirBiblio').addEventListener('click', abrirBiblio);
-$('biblioCerrar').addEventListener('click', () => { cerrarBiblio(); if (MANDO.on) mandoFoco($('abrirBiblio')); });
+for (const id of ['abrirBiblio', 'tourDestinos', 'playerDestinos']) $(id).addEventListener('click', abrirBiblio);
+$('biblioCerrar').addEventListener('click', () => { cerrarBiblio(); if (MANDO.on) { if (BIB.desde && mandoVisible(BIB.desde)) mandoFoco(BIB.desde); else mandoInicio(); } });
 $('biblioBuscar').addEventListener('input', pintarBiblio);
 $('biblioAzar').addEventListener('click', () => bibViajar(BIB.lista[Math.floor(Math.random() * BIB.lista.length)]));
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('biblio').hidden) cerrarBiblio(); });

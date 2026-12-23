@@ -522,3 +522,16 @@ await test('BD3', 'Destinos: en un pueblo con pocos monumentos se buscan tambié
   const l = await a.buscarMonumentos({ lat: 37.1764, lon: -3.5991 }, 3, 12);
   eq(minimos.join(), '4,1,0', 'baja el listón'); assert(l.length >= 5, 'más monumentos: ' + l.length);
 });
+
+await test('BD4', 'Destinos: desde una ruta abierta se vuelve a la biblioteca, en la misma región', async () => {
+  const { app, a } = abrir(); await arrancada(a);
+  eq(app.el('playerDestinos').hidden, true, 'sin ruta turística no sale');
+  a.BIB.tab = 'España'; a.BIB.zona = 'Andalucía';
+  await a.bibViajar(a.BIB.lista.find(x => x.nombre === 'Granada'));
+  eq(app.el('playerDestinos').hidden, false, 'botón en el reproductor');
+  for (const id of ['playerDestinos', 'tourDestinos']) {
+    app.el('biblio').hidden = true; app.el(id).click(); await new Promise(r => setTimeout(r, 30));
+    eq(app.el('biblio').hidden, false, id + ' abre la biblioteca');
+  }
+  eq(a.BIB.zona, 'Andalucía', 'recuerda la comunidad');
+});
