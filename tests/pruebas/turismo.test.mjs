@@ -395,7 +395,7 @@ await test('RP4', 'Reproductor en montaña: ignora el relieve que falta y levant
 await test('ML1', 'Modo ligero: Street View en foto fija, se gira con los botones y cuenta las del mes', async () => {
   const { app, a } = await paseo(u => { u = String(u); if (!/streetview/.test(u)) return red(u);
     const [lat, lng] = /location=([-\d.]+),([-\d.]+)/.exec(u).slice(1).map(Number); return resp({ status: 'OK', pano_id: 'P' + lat, copyright: '© Google', location: { lat, lng } }); });
-  a.LIGERO.on = true; a.prefs.ovGsv = true; const antes = (a.gastoFijas(0), a.FIJAS.n);
+  a.prefs.svTele = 'fijas'; a.LIGERO.on = true; a.prefs.ovGsv = true; const antes = (a.gastoFijas(0), a.FIJAS.n);
   await a.mostrarFotosTrack(10);
   const v = app.el('fotoFija_0');
   assert(/maps\/api\/streetview\?size=640x480&pano=P37\.\d+&heading=0&pitch=0&fov=90/.test(v.src), v.src);
@@ -534,4 +534,14 @@ await test('BD4', 'Destinos: desde una ruta abierta se vuelve a la biblioteca, e
     eq(app.el('biblio').hidden, false, id + ' abre la biblioteca');
   }
   eq(a.BIB.zona, 'Andalucía', 'recuerda la comunidad');
+});
+
+await test('ML4', 'Modo ligero: un solo visor 3D y, si el equipo no puede, fotos fijas y se recuerda', async () => {
+  const { app, a } = await paseo(); a.LIGERO.on = true;
+  eq(a.usaFijas(), false, 'de entrada, visor 3D');
+  let creados = 0; class SV { constructor() { creados++; } addListener() { return {}; } setPano() {} setPov() {} setZoom() {} getPov() { return { heading: 0, pitch: 0 }; } getZoom() { return 1; } getStatus() { return 'OK'; } }
+  app.sandbox.google = { maps: { StreetViewPanorama: SV, event: { removeListener() {} } } };
+  a.fgsvCrearVisores(); eq(creados, 1, 'un visor'); eq(a.FGSV.modo, 'js', 'modo');
+  a.fgsvAFijas('prueba'); eq(a.FGSV.modo, 'fijo', 'pasa a fotos fijas'); eq(a.usaFijas(), true, 'y lo recuerda');
+  a.prefs.svTele = 'visor'; eq(a.usaFijas(), false, 'si lo elige el usuario, manda él');
 });
