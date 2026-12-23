@@ -30,6 +30,15 @@ un punto y guardar el mapa de una ruta para usarla sin cobertura.
 - Dibujo a mano alzada arrastrando el dedo (con dos dedos se mueve el mapa).
 - Exportación a GPX y uso de la hoja de compartir del móvil.
 
+### Modo ligero (TV box)
+
+- Ajustes → Rendimiento: automático, completo o ligero. En automático se activa en televisores y TV box, con 2 GB de
+  memoria o menos, o si el equipo pierde WebGL dos veces en diez minutos.
+- Mapa plano sin relieve, edificios 3D ni capas de cobertura, con 40 teselas en memoria en vez de 1.500; reproducción a
+  unos 10 fotogramas por segundo y con la imagen en grande.
+- Street View en foto fija (Street View Static API, 10.000 al mes gratis): tope de 5.000 al mes por equipo y después el
+  visor incrustado, sin coste.
+
 ### Fotos de la zona (Wikimedia Commons)
 
 - Capa de puntos naranjas con las fotos libres que tienen coordenadas (cumbres, miradores, senderos, monumentos), sin

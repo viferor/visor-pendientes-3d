@@ -391,3 +391,30 @@ await test('RP4', 'Reproductor en montaña: ignora el relieve que falta y levant
   const p = a.inclinacionLibre(-17, 32.75, 0, 16.8, 60, 1500);
   assert(p > 20 && p < 45, 'se levanta: ' + p);
 });
+
+await test('ML1', 'Modo ligero: Street View en foto fija, se gira con los botones y cuenta las del mes', async () => {
+  const { app, a } = await paseo(u => { u = String(u); if (!/streetview/.test(u)) return red(u);
+    const [lat, lng] = /location=([-\d.]+),([-\d.]+)/.exec(u).slice(1).map(Number); return resp({ status: 'OK', pano_id: 'P' + lat, copyright: '© Google', location: { lat, lng } }); });
+  a.LIGERO.on = true; a.prefs.ovGsv = true; const antes = (a.gastoFijas(0), a.FIJAS.n);
+  await a.mostrarFotosTrack(10);
+  const v = app.el('fotoFija');
+  assert(/maps\/api\/streetview\?size=640x480&pano=P37\.\d+&heading=0&pitch=0&fov=90/.test(v.src), v.src);
+  v.onload(); near(a.FLECHA.rumbo, 0, 1, 'flecha');
+  a.fgsvGirar(45);
+  const v2 = app.el('fotoFija2'); assert(/heading=45/.test(v2.src), v2.src);
+  v2.onload(); near(a.FLECHA.rumbo, 45, 1, 'la flecha gira');
+  eq(a.FIJAS.n - antes, 2, 'dos fotos contadas');
+  a.FIJAS.n = 5000;
+  await a.mostrarFotosTrack(30);
+  eq(a.FGSV.modo, 'embed', 'al llegar al tope, el visor sin coste');
+});
+await test('ML2', 'Modo ligero: reproduce a pocos fotogramas, con la imagen en grande y sin girar el mapa', async () => {
+  const { app, a } = await paseo(), saltos = []; app.mapStub.jumpTo = o => saltos.push(o);
+  a.LIGERO.on = true; a.prefs.ovGsv = true; a.prefs.tourParar = false;
+  a.PLAY.x = 100; a.startPlay();
+  assert(app.sandbox.document.body.classList.contains('foto-grande'), 'imagen en grande');
+  saltos.length = 0;
+  a.PLAY.last = 1000; a.playFrame(1016); eq(saltos.length, 0, 'se salta el fotograma');
+  a.playFrame(1100); eq(saltos.length, 1, 'y pinta a los 100 ms'); eq(saltos[0].bearing, 0, 'norte arriba');
+  a.pausePlay();
+});

@@ -235,6 +235,14 @@ body.freehand #map .maplibregl-canvas-container, body.freehand #map canvas{touch
 #fotoCard{position:absolute;left:12px;bottom:calc(var(--profile-h) + var(--safe-area-inset-bottom, env(safe-area-inset-bottom,0px)) + 30px);z-index:4;
   width:min(300px, calc(100% - 24px));display:flex;flex-direction:column;gap:6px;padding:8px;background:var(--panel);
   backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:10px}
+#fotoCard img.fpano{object-fit:cover}
+#fotoCard .giro{display:none}
+body.ligero.foto-grande #fotoCard.google .giro{display:block;flex:none;min-width:44px}
+/* Modo ligero: fuera lo que más cuesta de pintar */
+body.ligero *{backdrop-filter:none !important;-webkit-backdrop-filter:none !important;filter:none !important;text-shadow:none}
+body.ligero .visita b,body.ligero .btn{box-shadow:none}
+body.ligero #panel,body.ligero #player,body.ligero #live,body.ligero #fotoCard{background:var(--panel-solid)}
+body.ligero .btn:focus-visible,body.ligero button:focus-visible{outline:3px solid var(--paint);outline-offset:2px}
 #fotoCard .foto-img{position:relative;aspect-ratio:4/3;max-width:100%;border-radius:6px;overflow:hidden;background:#000;display:grid;place-items:center}
 #fotoCard img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}   /* entera: rellenar el hueco recortaba mucho, sobre todo en pantallas anchas */
 /* Dos visores de Google superpuestos: el siguiente se carga por detrás y solo se enseña cuando ya tiene imagen */
@@ -303,6 +311,22 @@ body.foto-grande #map{inset:auto;left:12px;top:calc(12px + var(--safe-area-inset
   width:min(42%, 380px);height:min(32%, 300px);z-index:3;border-radius:10px;overflow:hidden;border:2px solid rgba(255,255,255,.7);
   box-shadow:0 4px 16px rgba(0,0,0,.6)}
 body.foto-grande #profile{z-index:3}
+/* Modo ligero en una tele: la imagen ocupa la pantalla y los mandos van en una sola barra abajo */
+@media (min-width:700px){
+  body.ligero.foto-grande{--profile-h:0px;--barra-h:58px}
+  body.ligero.foto-grande #profile,body.ligero.foto-grande #panel,body.ligero.foto-grande #legend,body.ligero.foto-grande #map .maplibregl-ctrl-top-right,
+  body.ligero.foto-grande #player .grip,body.ligero.foto-grande .sp-end,body.ligero.foto-grande #speedPresets,body.ligero.foto-grande #playerCerrar{display:none}
+  body.ligero.foto-grande #fotoCard{bottom:var(--barra-h) !important}
+  body.ligero.foto-grande #map{width:26%;height:36%}
+  body.ligero.foto-grande #player{left:0 !important;right:0 !important;top:auto !important;bottom:0 !important;transform:none !important;width:auto !important;
+    height:var(--barra-h);flex-direction:row;align-items:center;gap:16px;border-radius:0;border-width:1px 0 0;padding:0 14px}
+  body.ligero.foto-grande #player .prow{flex:2}
+  body.ligero.foto-grande #player .prow+.prow{flex:1}
+  body.ligero.foto-grande #live{left:auto !important;right:16px !important;top:16px !important;bottom:auto !important;transform:none !important}
+  body.ligero.foto-grande #visitaCard:not(.grande){bottom:132px;left:auto;right:12px;width:min(460px,46%);max-height:calc(100% - 148px)}
+  body.ligero:not(.foto-grande) #fotoCard{max-width:300px}
+  body.ligero:not(.foto-grande) #player{left:auto;right:12px;transform:none}
+}
 #mlyToken{width:100%;font-size:12.5px}
 /* Al reproducir no hace falta el título del panel */
 body.playing #panel h1{display:none}
@@ -478,6 +502,12 @@ body.layout .movable *{pointer-events:none}
     <details class="settings" id="settings" open>
       <summary>Ajustes</summary>
       <div class="ctl">
+        <label for="rendimiento">Rendimiento</label>
+        <select id="rendimiento">
+          <option value="auto">Automático</option>
+          <option value="alto">Completo (mapa 3D)</option>
+          <option value="ligero">Ligero (TV box)</option>
+        </select>
         <label for="seglen">Tramo</label>
         <select id="seglen">
           <option value="auto">Automático</option>
@@ -706,12 +736,14 @@ body.layout .movable *{pointer-events:none}
 <div id="fotoCard" hidden aria-live="polite">
   <button type="button" id="fotoGrip" aria-label="Mover el visor" title="Arrastra para mover el visor · doble toque: volver a su sitio">✥</button>
   <button type="button" id="fotoTam" aria-label="Cambiar el tamaño del visor" title="Arrastra para cambiar el tamaño · doble toque: tamaño normal">⤢</button>
-  <div class="foto-img" id="fotoCaja"><img id="fotoImg" alt="Foto del camino más cercana al punto marcado"><iframe id="fotoGsv" hidden title="Street View de Google en el punto marcado" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe><iframe id="fotoGsv2" hidden title="Street View de Google en el punto marcado" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe><div id="fotoPano" class="fpano" hidden></div><div id="fotoPano2" class="fpano" hidden></div><span id="fotoVacia" hidden>Sin fotos a menos de 50 m de este punto</span></div>
+  <div class="foto-img" id="fotoCaja"><img id="fotoImg" alt="Foto del camino más cercana al punto marcado"><iframe id="fotoGsv" hidden title="Street View de Google en el punto marcado" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe><iframe id="fotoGsv2" hidden title="Street View de Google en el punto marcado" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe><div id="fotoPano" class="fpano" hidden></div><div id="fotoPano2" class="fpano" hidden></div><img id="fotoFija" class="fpano" alt="Street View de Google" hidden><img id="fotoFija2" class="fpano" alt="" hidden><span id="fotoVacia" hidden>Sin fotos a menos de 50 m de este punto</span></div>
   <div id="fotoFuentes" hidden></div>
   <p class="foto-meta" id="fotoMeta"></p>
   <div class="row">
     <a class="btn" id="fotoAbrir" target="_blank" rel="noopener">Ampliar</a>
     <a class="btn primary" id="fotoSV" target="_blank" rel="noopener" title="Abre Google Maps en este punto">Street View</a>
+    <button class="btn giro" id="fotoGirarI" type="button" aria-label="Girar la imagen a la izquierda">⟲</button>
+    <button class="btn giro" id="fotoGirarD" type="button" aria-label="Girar la imagen a la derecha">⟳</button>
     <button class="btn" id="fotoInvertir" type="button" aria-pressed="false" aria-label="Imagen a pantalla completa y mapa en recuadro" title="Imagen a pantalla completa y mapa en recuadro">⇄</button>
     <button class="btn" id="fotoCerrar" type="button" aria-label="Cerrar">×</button>
   </div>
@@ -756,6 +788,14 @@ const RED = /\.vercel\.app$/.test(location.hostname) ? location.origin + '/redia
 const prefs = Object.assign({ exag: 1.5, labels: true, profile: true, alpha: 86, route: 'bike', seglen: 'auto', basemap: 'sat', follow: true, arrows: true, arrowStep: 'auto', playAlpha: 86, ovMtb: false, ovHike: false, ovLite: false, cyclosmAlpha: 100, ovNames: true, ovEdif: true, ovCat: false, catAlpha: 80, ovVvpp: false, ovMontes: false, ovCatRuta: true, ovWm: false, ovPano: false, ovMly: false, mlyToken: '', ovGsv: false, gKey: '', player: true, svOff: 0, svPit: 0, svZoom: 1, tourModo: 'foot', tourN: 12, tourRadio: 3, tourCircular: true, tourParar: true, tourSv: true },
   (() => { try { return JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch (e) { return {}; } })());
 function savePrefs() { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (e) {} }
+
+/* ---------- Rendimiento ---------- */
+// Modo ligero, para TV box y equipos modestos: mapa plano, sin relieve ni edificios 3D y con poca memoria; Street View
+// como fotos fijas en vez de visores 3D; reproducción a unos 10 fotogramas y con la imagen en grande.
+// prefs.rendimiento: auto (TV, 2 GB o menos, o si el equipo pierde WebGL) · alto · ligero
+const esTele = /MiTV|MiBOX|\bAFT\w|BRAVIA|SMART-?TV|Google ?TV|Android ?TV|AndroidTV|SHIELD|CrKey|Tizen|Web0S|HbbTV/i.test(navigator.userAgent || '');
+const LIGERO = { on: prefs.rendimiento === 'ligero' || (prefs.rendimiento !== 'alto' && (esTele || prefs.ligeroAuto === true || (navigator.deviceMemory > 0 && navigator.deviceMemory <= 2))) };
+if (LIGERO.on) document.body.classList.add('ligero');
 
 /* ---------- Registro de errores ---------- */
 // Últimos avisos y errores, guardados solo en el dispositivo: se ven y se comparten desde Ajustes. Nunca lleva claves.
@@ -877,7 +917,7 @@ const map = new maplibregl.Map({
       // cerca: a lo lejos cada edificio ocupa un píxel y lo único que hacen es ensuciar el mapa.
       { id: 'edificios', type: 'fill-extrusion', source: 'ofm', 'source-layer': 'building', minzoom: 15,
         filter: ['!=', ['get', 'hide_3d'], true],
-        layout: { visibility: prefs.ovEdif ? 'visible' : 'none' },
+        layout: { visibility: prefs.ovEdif && !LIGERO.on ? 'visible' : 'none' },
         paint: {
           'fill-extrusion-color': ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 4],
             0, '#c9ccc2', 40, '#e6e4da', 120, '#f5f3ec'],
@@ -912,10 +952,11 @@ const map = new maplibregl.Map({
         },
         paint: { 'text-color': '#ffffff', 'text-halo-color': 'rgba(0,0,0,.85)', 'text-halo-width': 1.5 } }
     ],
-    terrain: { source: 'dem', exaggeration: prefs.exag }
+    ...(LIGERO.on ? {} : { terrain: { source: 'dem', exaggeration: prefs.exag } })
   },
-  center: [-3.38, 37.075], zoom: 12.5, pitch: 62, bearing: -30, maxPitch: 85,
-  maxTileCacheSize: 1500, fadeDuration: 0, refreshExpiredTiles: false,
+  center: [-3.38, 37.075], zoom: 12.5, pitch: LIGERO.on ? 0 : 62, bearing: LIGERO.on ? 0 : -30, maxPitch: LIGERO.on ? 0 : 85,
+  ...(LIGERO.on ? { pixelRatio: 1 } : {}),
+  maxTileCacheSize: LIGERO.on ? 40 : 1500, fadeDuration: 0, refreshExpiredTiles: false,
   // El botón de atribuciones (ⓘ) empieza cerrado: así no tapa el mapa hasta que se pulsa
   attributionControl: { compact: true }
 });
@@ -1027,7 +1068,17 @@ const mapReady = new Promise(res => map.on('load', () => {
     } finally { dentro = false; }
   };
 })();
-map.on('webglcontextlost', () => log('error', 'mapa', 'el navegador ha retirado la aceleración gráfica (WebGL)'));
+map.on('webglcontextlost', () => {
+  log('error', 'mapa', 'el navegador ha retirado la aceleración gráfica (WebGL)' + (LIGERO.on ? ' en modo ligero' : ''));
+  // Con la app a la vista, dos veces en diez minutos es que el equipo no puede: se pasa al modo ligero
+  if (LIGERO.on || prefs.rendimiento === 'alto' || document.visibilityState === 'hidden') return;
+  const t = Date.now(), l = (LIGERO.perdidas || []).filter(x => t - x < 600000).concat(t);
+  LIGERO.perdidas = l;
+  if (l.length < 2) return;
+  prefs.ligeroAuto = true; savePrefs(); guardarLog();
+  setStatusNota('Este equipo va justo para el mapa 3D. Paso al modo ligero…');
+  setTimeout(() => location.reload(), 2500);
+});
 map.on('webglcontextrestored', () => log('info', 'mapa', 'WebGL recuperado'));
 map.on('error', e => {
     const msg = (e && e.error && e.error.message) || 'error del mapa';
@@ -1491,6 +1542,7 @@ function arrowFeatures(pts) {
 /* Etiquetas de % : solo las que caben a esta escala y están en pantalla */
 function clearLabels() { for (const m of S.labels.values()) m.remove(); S.labels.clear(); }
 function updateLabels() {
+  if (LIGERO.on && PLAY.on) { clearLabels(); return; }
   if (!S.segs || !$('showLabels').checked) { clearLabels(); return; }
   const lat = map.getCenter().lat;
   const mpp = 156543.03 * Math.cos(lat * Math.PI / 180) / 2 ** map.getZoom();
@@ -2026,8 +2078,8 @@ function pintarMetaFoto() {
 // así que se crean dos la primera vez y se reutilizan siempre. Si no carga, queda el incrustado (iframe).
 // off: giro hecho con el dedo respecto a la ruta, que se mantiene en las imágenes siguientes de la reproducción.
 const FGSV = { frente: 0, hay: false, busy: false, n: 0, url: '', pano: '', rumbo: 0, lat: 2.2, asentar: 1100, asentarJs: 900, tope: 5000,
-  modo: '', G: null, rumbos: [0, 0], off: 0, pit: 0, zoom: 1, vista: null };
-const fgsvVisor = k => FGSV.modo === 'js' ? $(k ? 'fotoPano2' : 'fotoPano') : $(k ? 'fotoGsv2' : 'fotoGsv');
+  modo: '', G: null, f: null, fallosFija: 0, rumbos: [0, 0], off: 0, pit: 0, zoom: 1, vista: null };
+const fgsvVisor = k => FGSV.modo === 'fijo' ? $(k ? 'fotoFija2' : 'fotoFija') : FGSV.modo === 'js' ? $(k ? 'fotoPano2' : 'fotoPano') : $(k ? 'fotoGsv2' : 'fotoGsv');
 const fgsvAviso = on => $('fotoCaja').classList.toggle('cargando', on);
 // Google abre siempre 90° a lo ancho: en una ventana muy apaisada (3440×1366, por ejemplo) queda una franja muy ampliada.
 // Se abre más el campo de visión cuanto más ancha es, para que a lo alto se vea lo mismo que en una pantalla normal.
@@ -2039,11 +2091,36 @@ function ajusteZoomSv(el) {
 const zoomSv = (el, z) => Math.max(0, z + ajusteZoomSv(el));
 function fgsvAjustarZoom() { if (FGSV.modo === 'js' && FGSV.hay) FGSV.G[FGSV.frente].setZoom(zoomSv(fgsvVisor(FGSV.frente), FGSV.zoom)); }
 window.addEventListener('resize', () => setTimeout(() => { fgsvAjustarZoom(); mejorarFotoWm(); if (SVF.on && SVF.G) svfAplicarVista(); }, 350));
+/* Street View en foto fija (Street View Static API): un JPEG de unos 50 KB en vez de una panorámica 3D. Google da 10.000 al
+   mes gratis y después cobra, así que cada equipo se para en 5.000 y sigue con el visor incrustado, que no se cobra. */
+const FIJAS = { clave: 'pendientes3d.svfijas', max: 5000 };
+function gastoFijas(suma) {
+  const mes = new Date().toISOString().slice(0, 7);
+  let g = null; try { g = JSON.parse(localStorage.getItem(FIJAS.clave)); } catch (e) {}
+  if (!g || g.mes !== mes) g = { mes, n: 0 };
+  FIJAS.n = g.n = Math.max(g.n, FIJAS.mes === mes ? FIJAS.n || 0 : 0) + suma; FIJAS.mes = mes;
+  if (suma) try { localStorage.setItem(FIJAS.clave, JSON.stringify(g)); } catch (e) {}
+  return g.n < FIJAS.max;
+}
+function urlFijaStreetView(f, rumbo) {
+  const c = $('fotoCaja'), r = c.clientWidth > 0 && c.clientHeight > 0 ? c.clientWidth / c.clientHeight : 4 / 3;
+  const w = r >= 1 ? 640 : Math.max(200, Math.round(640 * r)), h = r >= 1 ? Math.max(200, Math.round(640 / r)) : 640;
+  const fov = Math.round(Math.min(120, 180 / Math.pow(2, zoomSv(c, 1))));
+  return `https://maps.googleapis.com/maps/api/streetview?size=${w}x${h}` + (f.pano ? '&pano=' + encodeURIComponent(f.pano) : `&location=${f.lat.toFixed(6)},${f.lon.toFixed(6)}`) +
+    `&heading=${Math.round(norm360(rumbo))}&pitch=0&fov=${fov}&return_error_code=true&key=${encodeURIComponent(claveGoogle())}`;
+}
+// En foto fija no se puede arrastrar: se gira con los botones (sirven también con el mando de la tele)
+function fgsvGirar(g) {
+  if (FGSV.modo !== 'fijo' || !FGSV.f || !FGSV.hay || FGSV.busy) return;
+  FGSV.off = norm180(FGSV.off + g); FGSV.url = FGSV.pano = '';
+  FOTOS.t0 = Date.now();
+  fgsvMostrar(FGSV.f, FGSV.rumbo, true);
+}
 function fgsvDeFrente() { FGSV.off = 0; FGSV.pit = 0; FGSV.zoom = 1; }
 function fgsvVaciar() {
   FGSV.n++; FGSV.busy = false; FGSV.hay = false; FGSV.url = FGSV.pano = ''; FGSV.vista = null;
   fgsvAviso(false);
-  for (const id of ['fotoGsv', 'fotoGsv2', 'fotoPano', 'fotoPano2']) {
+  for (const id of ['fotoGsv', 'fotoGsv2', 'fotoPano', 'fotoPano2', 'fotoFija', 'fotoFija2']) {
     const v = $(id); v.hidden = true; v.classList.remove('frente'); v.onload = null;
     if (/^fotoGsv/.test(id) && v.src && v.src !== 'about:blank') v.src = 'about:blank';
   }
@@ -2077,6 +2154,8 @@ function fgsvMostrar(f, rumbo, enMarcha) {
   if (url === FGSV.url) return;
   // Reproduciendo, la misma panorámica mirando casi igual no merece otra carga
   if (enMarcha && f.pano && f.pano === FGSV.pano && Math.abs(angleDiff(FGSV.rumbo, rumbo || 0)) < 20) return;
+  if (LIGERO.on && !FGSV.modo) FGSV.modo = 'fijo';
+  if (FGSV.modo === 'fijo' && !gastoFijas(0)) { log('aviso', 'visor', 'tope mensual de fotos fijas: se usa el visor incrustado'); fgsvVaciar(); FGSV.modo = 'embed'; }
   if (!FGSV.modo) {
     const n0 = ++FGSV.n; FGSV.busy = true; fgsvAviso(true);
     cargarMapsJs(claveGoogle()).then(() => { if (!FGSV.modo) fgsvCrearVisores(); }).catch(e => { log('error', 'visor', e); if (!FGSV.modo) FGSV.modo = 'embed'; })
@@ -2085,7 +2164,7 @@ function fgsvMostrar(f, rumbo, enMarcha) {
   }
   if (!enMarcha) fgsvDeFrente();
   const n = ++FGSV.n, k = FGSV.hay ? 1 - FGSV.frente : FGSV.frente, v = fgsvVisor(k), t0 = FOTOS.t0 || Date.now(), js = FGSV.modo === 'js', G = js ? FGSV.G[k] : null;
-  Object.assign(FGSV, { url, pano: f.pano || '', rumbo: rumbo || 0, busy: true });
+  Object.assign(FGSV, { url, pano: f.pano || '', rumbo: rumbo || 0, busy: true, f });
   FGSV.rumbos[k] = rumbo || 0;
   fgsvAviso(!enMarcha || !FGSV.hay);
   const orientar = () => { G.setPov({ heading: norm360((rumbo || 0) + FGSV.off), pitch: FGSV.pit }); G.setZoom(zoomSv(v, FGSV.zoom)); };
@@ -2095,10 +2174,11 @@ function fgsvMostrar(f, rumbo, enMarcha) {
     if (js) orientar();            // con el giro que haya ahora, por si se ha movido mientras cargaba
     v.classList.add('frente'); fgsvVisor(1 - k).classList.remove('frente');
     FGSV.frente = k; FGSV.hay = true; FGSV.busy = false;
-    FGSV.vista = js ? G.getPov().heading : rumbo || 0;
+    FGSV.vista = js ? G.getPov().heading : (rumbo || 0) + (FGSV.modo === 'fijo' ? FGSV.off : 0);
     pintarFlecha();
     fgsvAviso(false);
-    FGSV.lat = Math.max(1, Math.min(5, FGSV.lat * 0.6 + (Date.now() - t0) / 1000 * 0.4));
+    FGSV.fallosFija = 0;
+    FGSV.lat = Math.max(LIGERO.on ? 0.4 : 1, Math.min(5, FGSV.lat * 0.6 + (Date.now() - t0) / 1000 * 0.4));
   };
   v.hidden = false;
   if (js) {
@@ -2110,6 +2190,16 @@ function fgsvMostrar(f, rumbo, enMarcha) {
     });
     if (f.pano) G.setPano(f.pano); else G.setPosition({ lat: f.lat, lng: f.lon });
     orientar();
+  } else if (FGSV.modo === 'fijo') {
+    gastoFijas(1);
+    v.onload = cambiar;                                   // una foto normal: al llegar ya se puede enseñar
+    v.onerror = () => {
+      if (n !== FGSV.n) return;
+      log('error', 'visor', 'no llega la foto fija de Street View ' + f.pano);
+      fgsvCancelar();
+      if (++FGSV.fallosFija >= 3) { fgsvVaciar(); FGSV.modo = 'embed'; }      // la clave no la permite: visor incrustado
+    };
+    v.src = urlFijaStreetView(f, (rumbo || 0) + FGSV.off);
   } else {
     v.onload = () => setTimeout(cambiar, FGSV.asentar);   // la página ha llegado; falta que pinte la imagen
     v.src = url;
@@ -2160,8 +2250,8 @@ async function mostrarFotos(ll, rumbo, { reproduccion = false, track = null, mir
   if (reproduccion) {
     const ahora = Date.now();
     // Con Street View se encadena en cuanto termina la anterior; las otras fuentes van más espaciadas
-    if (prefs.ovGsv ? FGSV.busy || ahora - FOTOS.ultimoT < 1200 : ahora - FOTOS.ultimoT < 3000) return;
-    if (FOTOS.ultimo && haversine({ lat: FOTOS.ultimo.lat, lon: FOTOS.ultimo.lng }, { lat: ll.lat, lon: ll.lng }) < (prefs.ovGsv ? 30 : 60)) return;
+    if (prefs.ovGsv ? FGSV.busy || ahora - FOTOS.ultimoT < (LIGERO.on ? 1800 : 1200) : ahora - FOTOS.ultimoT < 3000) return;
+    if (FOTOS.ultimo && haversine({ lat: FOTOS.ultimo.lat, lon: FOTOS.ultimo.lng }, { lat: ll.lat, lon: ll.lng }) < (prefs.ovGsv ? (LIGERO.on ? 45 : 30) : 60)) return;
     FOTOS.ultimoT = ahora;
   }
   FOTOS.ultimo = ll;
@@ -2189,7 +2279,7 @@ async function mostrarFotos(ll, rumbo, { reproduccion = false, track = null, mir
   if (reproduccion) { FOTOS.lista = ordenarFotos(lista, rumbo); FOTOS.idx = 0; }
   FOTOS.error = !lista.length && fallos.length ? 'No se pudo consultar: ' + fallos.join(' · ') : '';
   if (reproduccion || !lista.length) pintarFoto(); else integrarFotos(ordenarFotos(lista, rumbo), elegida);
-  if (prefs.ovGsv && !reproduccion && track && (mira || lista.some(f => f.ajena))) completarAjenas(mira || { lat: ll.lat, lon: ll.lng }, n).catch(() => {});
+  if (prefs.ovGsv && !LIGERO.on && !reproduccion && track && (mira || lista.some(f => f.ajena))) completarAjenas(mira || { lat: ll.lat, lon: ll.lng }, n).catch(() => {});
 }
 function mostrarFotosTrack(i, opciones) {
   if (!S.pts || i == null || !S.pts[i]) return;
@@ -2217,6 +2307,8 @@ function fotoGrande(on) {
     if (!on) placeMovable(MOVABLE.find(m => m.key === 'foto') || { el: $('fotoCard'), key: 'foto' });
   });
 }
+$('fotoGirarI').addEventListener('click', () => fgsvGirar(-45));
+$('fotoGirarD').addEventListener('click', () => fgsvGirar(45));
 $('fotoInvertir').addEventListener('click', () => fotoGrande(!document.body.classList.contains('foto-grande')));
 // Recuadro del mapa en la vista invertida: se mueve con ✥ y se redimensiona con ⤡ (se recuerda).
 // Doble toque en cada asa: vuelve a su sitio o a su tamaño.
@@ -2339,7 +2431,7 @@ async function urlTeselasPanoramax() {
 async function applyFotoLayers() {
   await mapReady;
   const antes = map.getLayer('route-casing') ? 'route-casing' : undefined;
-  if (prefs.ovPano && !map.getSource('pano')) {
+  if (prefs.ovPano && !LIGERO.on && !map.getSource('pano')) {
     map.addSource('pano', { type: 'vector', tiles: [await urlTeselasPanoramax()], minzoom: 0, maxzoom: 15,
       attribution: 'Fotos: Panoramax' });
     map.addLayer({ id: 'pano-seq', type: 'line', source: 'pano', 'source-layer': 'sequences',
@@ -2347,7 +2439,7 @@ async function applyFotoLayers() {
     map.addLayer({ id: 'pano-pic', type: 'circle', source: 'pano', 'source-layer': 'pictures', minzoom: 15,
       paint: { 'circle-radius': 4, 'circle-color': '#3fa9f5', 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 } }, antes);
   }
-  if (prefs.ovMly && prefs.mlyToken && !map.getSource('mly')) {
+  if (prefs.ovMly && prefs.mlyToken && !LIGERO.on && !map.getSource('mly')) {
     map.addSource('mly', { type: 'vector', minzoom: 6, maxzoom: 14,
       tiles: [`https://tiles.mapillary.com/maps/vtp/mly1_public/2/{z}/{x}/{y}?access_token=${encodeURIComponent(prefs.mlyToken)}`],
       attribution: 'Fotos: © Mapillary' });
@@ -2814,6 +2906,7 @@ async function applyGsv() {
       map.getLayer('catastroFranja') ? 'catastroFranja' : (map.getLayer('route-casing') ? 'route-casing' : undefined));
   }
   map.setLayoutProperty('gsvRuta', 'visibility', prefs.ovGsv ? 'visible' : 'none');
+  if (LIGERO.on) { $('gsvInfo').textContent = ''; return; }      // sin las líneas de cobertura ni el repaso de toda la ruta
   if (!prefs.ovGsv) { quitarCapaGsv(); GSV.gen++; $('gsvInfo').textContent = ''; return; }
   if (!map.getSource('gsv')) {
     const clave = claveGoogle(), sesion = await sesionMapTiles(clave);
@@ -3084,6 +3177,13 @@ function svfAplicarVista() {
 }
 async function svfAbrir() {
   if (!S.pts) return;
+  if (LIGERO.on) {       // los dos visores 3D no caben en estos equipos: la misma vista, con fotos fijas
+    if (document.body.classList.contains('foto-grande')) { fotoGrande(false); return; }
+    if (!prefs.ovGsv) { prefs.ovGsv = true; savePrefs(); if ($('ovGsv')) $('ovGsv').checked = true; }
+    $('fotoCard').hidden = false; fotoGrande(true);
+    mostrarFotosTrack(PLAY.on ? idxAtAxis(PLAY.x) : (S.sel != null ? S.sel : idxAtAxis(PLAY.x || 0)));
+    return;
+  }
   SVF.on = true; SVF.pano = ''; SVF.lat = 1.5; SVF.vistoOk = false;
   $('svFull').hidden = false;
   document.body.classList.add('sv-full');
@@ -3275,6 +3375,7 @@ function pararPrecargaReproduccion() {
   PPLAY.ultimoD = null;
 }
 function precargarReproduccion(idx, dir) {
+  if (LIGERO.on) return;
   if (!S.pts || !S.pts.length) return;
   const d = S.pts[idx].d;
   // Se recalcula cada 150 m: más a menudo sería repetir trabajo y menos, llegar tarde
@@ -3625,11 +3726,12 @@ const zoomCalle = () => document.body.classList.contains('foto-grande') ? 16.2 :
 function playFrame(now) {
   if (!PLAY.on) return;
   // La hora del primer fotograma puede ser anterior a la del arranque: sin el tope en 0, retrocedía
-  const dt = Math.max(0, Math.min(0.1, (now - PLAY.last) / 1000)); PLAY.last = now;
+  if (LIGERO.on && now - PLAY.last < 90) { requestAnimationFrame(playFrame); return; }     // unas 10 veces por segundo
+  const dt = Math.max(0, Math.min(LIGERO.on ? 0.4 : 0.1, (now - PLAY.last) / 1000)); PLAY.last = now;
   // Si la imagen de la zona aún no está, se avanza algo más despacio en vez de dejar huecos: la
   // reproducción se ve fluida sin detenerse nunca del todo.
   let dtEf = dt;
-  if (!SVF.on && !teselasListas()) {
+  if (!LIGERO.on && !SVF.on && !teselasListas()) {
     PLAY.frenado = Math.min(2.5, (PLAY.frenado || 0) + dt);
     dtEf = dt * (PLAY.frenado > 1.5 ? 0.8 : 0.55);
   } else PLAY.frenado = 0;
@@ -3653,7 +3755,7 @@ function playFrame(now) {
     if (SVF.on) svfPaso(i);
     else if (fotosActivas()) mostrarFotosTrack(i, { reproduccion: true });
   }
-  const target = headingAt(i);
+  const target = LIGERO.on ? 0 : headingAt(i);      // plano y con el norte arriba no hay que redibujar los giros
   PLAY.brg = PLAY.brg == null ? target : PLAY.brg + angleDiff(PLAY.brg, target) * Math.min(1, dt * 1.2);
   PLAY.moving = true;
   const alt = a.e + (b.e - a.e) * f;
@@ -3692,6 +3794,8 @@ function startPlay() {
   // Si la pausa llegó con la cámara levantada por el terreno, se conserva la inclinación que había elegido el usuario
   if (PLAY.inc == null || Math.abs(map.getPitch() - PLAY.incFin) > 1) PLAY.inc = map.getPitch();
   { const z = map.getZoom(); PLAY.zoomObj = S.visitas.length && (z < 15 || z > 18.5) ? zoomCalle() : null; }
+  // En el modo ligero manda la imagen: a pantalla completa, con el mapa en su recuadro
+  if (LIGERO.on && fotosActivas()) { if ($('fotoCard').hidden) { $('fotoMeta').textContent = 'Cargando imagen…'; $('fotoCard').hidden = false; } fotoGrande(true); }
   PLAY.on = true; PLAY.brg = null; PLAY.last = performance.now();
   document.body.classList.add('playing');
   $('playBtn').textContent = '❚❚'; $('playBtn').setAttribute('aria-label', 'Pausa');
@@ -5012,7 +5116,7 @@ function textoLog() {
   return [
     `Pendientes 3D · ${versionCargada || versionPublicada || 'versión desconocida'} · ${NATIVE ? 'app Android' : 'web'} · ${hora(Date.now())}`,
     `Ventana ${window.innerWidth}×${window.innerHeight} · ${navigator.onLine === false ? 'sin conexión' : 'con conexión'} · ${navigator.userAgent || ''}`,
-    `Ruta: ${S.name || 'ninguna'}${S.pts && S.pts.length ? ` (${(S.pts[S.pts.length - 1].d / 1000).toFixed(1)} km, ${S.visitas.length} monumentos)` : ''} · capas: ${capas || 'ninguna'} · visor: ${FGSV.modo || 'sin usar'}`,
+    `Ruta: ${S.name || 'ninguna'}${S.pts && S.pts.length ? ` (${(S.pts[S.pts.length - 1].d / 1000).toFixed(1)} km, ${S.visitas.length} monumentos)` : ''} · capas: ${capas || 'ninguna'} · visor: ${FGSV.modo || 'sin usar'}${LIGERO.on ? ' · modo ligero' : ''}${gastoFijas(0) && !FIJAS.n ? '' : ` · fotos fijas este mes: ${FIJAS.n}`}`,
     '',
     ...(LOG.l.length ? LOG.l.slice().reverse().map(x => `${hora(x.t)} [${x.k}] ${x.d}: ${x.m}${x.n > 1 ? ` (×${x.n})` : ''}`) : ['No hay nada registrado.'])
   ].join('\n');
@@ -5049,6 +5153,13 @@ $('logCompartir').addEventListener('click', async () => {
   } catch (e) { if (e.name !== 'AbortError' && !/cancel/i.test(String(e && e.message))) setStatus('No se pudo compartir el registro. Con «Ver» puedes copiar el texto.', true); }
 });
 pintarLogInfo();
+$('rendimiento').value = prefs.rendimiento || 'auto';
+$('rendimiento').addEventListener('change', e => {
+  prefs.rendimiento = e.target.value;
+  if (prefs.rendimiento !== 'ligero') prefs.ligeroAuto = false;
+  savePrefs(); guardarLog(); setStatus('Cambiando de modo…');
+  setTimeout(() => location.reload(), 400);
+});
 $('ajustesRestaurar').addEventListener('click', () => { $('ajustesArchivo').value = ''; $('ajustesArchivo').click(); });
 $('ajustesArchivo').addEventListener('change', async e => {
   const f = e.target.files && e.target.files[0];
@@ -5128,7 +5239,7 @@ function applyBasemap() {
   if (map.getLayer('cyclosm')) map.setPaintProperty('cyclosm', 'raster-opacity', prefs.cyclosmAlpha / 100);
   $('ovMtb').checked = prefs.ovMtb; $('ovHike').checked = prefs.ovHike; $('ovLite').checked = prefs.ovLite; $('ovNames').checked = prefs.ovNames;
   $('ovEdif').checked = prefs.ovEdif;
-  if (map.getLayer('edificios')) map.setLayoutProperty('edificios', 'visibility', prefs.ovEdif ? 'visible' : 'none');
+  if (map.getLayer('edificios')) map.setLayoutProperty('edificios', 'visibility', prefs.ovEdif && !LIGERO.on ? 'visible' : 'none');
   $('cyclosmAlpha').value = prefs.cyclosmAlpha;
   if (map.getLayer('catastro')) map.setPaintProperty('catastro', 'raster-opacity', prefs.catAlpha / 100);
   $('ovCat').checked = prefs.ovCat; $('catAlpha').value = prefs.catAlpha;
@@ -5574,7 +5685,7 @@ $('seglen').addEventListener('change', e => { prefs.seglen = e.target.value; sav
 $('showLabels').checked = prefs.labels;
 $('showLabels').addEventListener('change', e => { prefs.labels = e.target.checked; savePrefs(); updateLabels(); });
 $('exag').value = prefs.exag;
-$('exag').addEventListener('input', e => { prefs.exag = +e.target.value; savePrefs(); map.setTerrain({ source: 'dem', exaggeration: prefs.exag }); });
+$('exag').addEventListener('input', e => { prefs.exag = +e.target.value; savePrefs(); if (!LIGERO.on) map.setTerrain({ source: 'dem', exaggeration: prefs.exag }); });
 for (const btn of [$('modeGpx'), $('modeTer')]) btn.addEventListener('click', () => {
   if (!S.raw || btn.disabled || S.mode === btn.dataset.mode) return;
   S.mode = btn.dataset.mode; syncMode();

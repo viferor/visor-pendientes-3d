@@ -659,7 +659,7 @@ await test('V1', 'Los edificios en 3D se levantan sobre el satélite con datos d
   // Interruptor en Ajustes, activo por defecto, y aplicado al cambiar de capa
   assert(/id="ovEdif"/.test(web), 'falta el interruptor de edificios en 3D en Ajustes');
   assert(/ovEdif: true/.test(web), 'los edificios en 3D deberían venir activados por defecto');
-  assert(/if \(map\.getLayer\('edificios'\)\) map\.setLayoutProperty\('edificios', 'visibility', prefs\.ovEdif \? 'visible' : 'none'\)/.test(web), 'la visibilidad de los edificios debería depender del ajuste');
+  assert(/if \(map\.getLayer\('edificios'\)\) map\.setLayoutProperty\('edificios', 'visibility', prefs\.ovEdif && !LIGERO\.on \? 'visible' : 'none'\)/.test(web), 'la visibilidad de los edificios debería depender del ajuste');
   assert(/\$\('ovEdif'\)\.addEventListener\('change'/.test(web), 'el interruptor debería guardar el ajuste');
   return { detail: `fill-extrusion desde zoom ${minzoom} con altura render_height (datos OSM de las mismas teselas que ya se descargan), sobre el satélite y debajo de las pistas` };
 });
