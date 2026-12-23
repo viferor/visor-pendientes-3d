@@ -509,8 +509,8 @@ await test('WM3', 'Wikimedia: si el buscador está saturado, los puntos se reint
   let n = 0;
   const app = loadApp({ fetchImpl: u => /geosearch/.test(String(u)) ? (n++, resp({ error: { info: 'Search is currently too busy' } })) : resp({}) }), a = app.api(), m = app.mapStub;
   await arrancada(a);
-  a.prefs.ovWm = true; a.LOG.l.length = 0; await a.cargarPuntosWm();
-  assert(n >= 1 && a.WM.fallos >= 1 && /too busy/.test(a.textoLog()), a.textoLog());
+  a.prefs.ovWm = true; a.LOG.l.length = 0; a.WM.espera = 1; await a.cargarPuntosWm();
+  assert(n >= 3 && a.WM.fallos >= 1 && /too busy/.test(a.textoLog()), a.textoLog());
   a.prefs.ovWm = false;
   m.transform.elevation = 0; m.transform.getCameraPosition = () => ({ lngLat: { lng: 0, lat: 0 }, altitude: 500 });
   m.queryTerrainElevation = ([, la]) => 0;
@@ -542,4 +542,17 @@ await test('WM4', 'Wikimedia: la foto tocada se enseña al momento, aunque la AP
   eq(a.FOTOS.lista[0].id, 9, 'ya está en la ficha');
   assert(/FilePath\/Pico_Ruivo\.jpg\?width=960/.test(a.FOTOS.lista[0].img), a.FOTOS.lista[0].img);
   assert(/^Pico/.test(app.el('fotoMeta').textContent), app.el('fotoMeta').textContent);
+});
+
+await test('FV38', 'Street View: en ventanas muy anchas abre el campo de visión para no quedar ampliado', () => {
+  const a = loadApp().api(), v = (w, h) => a.ajusteZoomSv({ clientWidth: w, clientHeight: h });
+  eq(v(384, 800), 0, 'móvil'); eq(v(400, 300), 0, 'ficha');
+  // Alto visible con Google: el ángulo horizontal es 180/2^zoom
+  const alto = (w, h) => { const H = 180 / Math.pow(2, 1 + v(w, h)); return 2 * Math.atan(Math.tan(H / 2 * Math.PI / 180) * h / w) * 180 / Math.PI; };
+  near(alto(3440, 1300), alto(1500, 1000), 0.5, 'a lo alto se ve lo mismo que en una pantalla normal');
+});
+await test('LG3', 'Registro: se guarda como archivo de texto con nombre y fecha', async () => {
+  const a = loadApp().api(); a.log('error', 'x', 'prueba');
+  const f = a.archivoLog();
+  assert(/^pendientes3d-registro-\d{4}-\d\d-\d\d-\d\d-\d\d\.txt$/.test(f.name), f.name);
 });
