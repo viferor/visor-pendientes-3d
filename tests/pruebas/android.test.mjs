@@ -636,10 +636,11 @@ await test('U5', 'La reproducción respeta el zoom y la inclinación que hayas e
   a2.pausePlay();
   // Y el zoom y la inclinación no pausan la reproducción (se pueden ajustar mientras se reproduce)
   const web = fs.readFileSync(path.join(REPO, 'index.html'), 'utf8');
-  const linea = /for \(const ev of \[([^\]]*)\]\)\s*\n?\s*map\.on\(ev, e => \{ if \(PLAY\.on && e\.originalEvent\) pausePlay\(\); \}\)/.exec(web);
+  const linea = /for \(const ev of \[([^\]]*)\]\)\s*\n?\s*map\.on\(ev, e => \{ if \(PLAY\.on && e\.originalEvent && !\(ev === 'dragstart' && DEDOS\.size > 1\)\) pausePlay\(\);/.exec(web);
   assert(linea, 'no se encuentra la lista de gestos que pausan la reproducción');
   assert(!/zoomstart/.test(linea[1]) && !/pitchstart/.test(linea[1]), 'el zoom y la inclinación no deberían pausar la reproducción: ' + linea[1]);
   assert(/dragstart/.test(linea[1]), 'arrastrar el mapa sí debería pausarla');
+  assert(/if \(DEDOS\.size\) \{ requestAnimationFrame\(playFrame\); return; \}/.test(web), 'con un dedo en el mapa la cámara tiene que esperar, o el arrastre se anula');
   return { detail: 'no se toca zoom ni inclinación al reproducir, y se pueden cambiar sin pausar (arrastrar sí pausa)' };
 });
 

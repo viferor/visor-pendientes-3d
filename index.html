@@ -1529,7 +1529,7 @@ function clearTrack() {
   limpiarCatastro();
   if (typeof GSV !== 'undefined') { GSV.gen++; GSV.muestras = null; if (map.getSource('gsvRuta')) map.getSource('gsvRuta').setData(empty); }
   if (typeof SVF !== 'undefined' && SVF.on) svfCerrar();
-  PLAY.x = 0; showPlayer();
+  PLAY.x = 0; PLAY.empezada = BUSCA.on = false; showPlayer();
   clearLabels();
   $('stats').innerHTML = '';
   hoverOut();
@@ -3500,6 +3500,7 @@ function flyToIdx(i, quick) {
 let dragging = false, rafPending = false, lastX = 0;
 function selectAt(clientX, quick) {
   if (!S.pts || !P) return;
+  BUSCA.on = false;
   S.sel = idxFromX(clientX);
   drawMarker(S.sel);
   if (S.pts) { PLAY.x = axisOf(S.pts[S.sel]); $('playProgress').value = PLAY.x / playAxis() * 1000; }
@@ -3924,6 +3925,8 @@ function playFrame(now) {
   // La hora del primer fotograma puede ser anterior a la del arranque: sin el tope en 0, retrocedía
   if (LIGERO.on && now - PLAY.last < 90) { requestAnimationFrame(playFrame); return; }     // unas 10 veces por segundo
   const dt = Math.max(0, Math.min(LIGERO.on ? 0.4 : 0.1, (now - PLAY.last) / 1000)); PLAY.last = now;
+  // Con un dedo en el mapa la cámara espera: si no, cada fotograma anulaba el arrastre y no había forma de mover el mapa (ni de hacer zoom con dos dedos)
+  if (DEDOS.size) { requestAnimationFrame(playFrame); return; }
   // Si la imagen de la zona aún no está, se avanza algo más despacio en vez de dejar huecos: la
   // reproducción se ve fluida sin detenerse nunca del todo.
   let dtEf = dt;
@@ -3992,6 +3995,7 @@ function startPlay() {
   { const z = map.getZoom(); PLAY.zoomObj = S.visitas.length && (z < 15 || z > 18.5) ? zoomCalle() : null; }
   // En el modo ligero manda la imagen: a pantalla completa, con el mapa en su recuadro
   if (LIGERO.on && fotosActivas()) { if ($('fotoCard').hidden) { $('fotoMeta').textContent = 'Cargando imagen…'; $('fotoCard').hidden = false; } fotoGrande(true); }
+  PLAY.empezada = true; BUSCA.on = false;
   PLAY.on = true; PLAY.brg = null; PLAY.last = performance.now();
   document.body.classList.add('playing');
   $('playBtn').textContent = '❚❚'; $('playBtn').setAttribute('aria-label', 'Pausa');
@@ -4007,7 +4011,8 @@ function startPlay() {
   setTimeout(() => { if (PLAY.on) { PLAY.last = performance.now(); requestAnimationFrame(playFrame); } }, 60);
 }
 function pausePlay(ended) {
-  PLAY.on = false;
+  PLAY.on = false; BUSCA.on = false; BUSCA.foto = S.sel;
+  if (ended) PLAY.empezada = false;      // al acabar, ▶ vuelve a empezar
   PLAY.incFin = map.getPitch();
   if (FOTOS.cuenta) { log('info', 'Street View', `reproducción hasta el km ${(S.pts && S.sel != null && S.pts[S.sel] ? S.pts[S.sel].d / 1000 : 0).toFixed(2)}: ${FOTOS.cuenta.si} puntos con imagen, ${FOTOS.cuenta.no} sin ella`); FOTOS.cuenta = null; }
   if (FOTOS.enMarcha) { FOTOS.pedido++; FOTOS.ultimo = null; fgsvCancelar(); }   // lo pedido por adelantado ya no toca
@@ -4189,6 +4194,7 @@ $('layoutDone').addEventListener('click', () => setLayoutMode(false));
 $('layoutReset').addEventListener('click', () => { prefs.layout = {}; savePrefs(); MOVABLE.forEach(placeMovable); });
 $('playProgress').addEventListener('input', e => {
   if (!S.pts) return;
+  BUSCA.on = false;
   PLAY.x = e.target.value / 1000 * playAxis();
   const i = idxAtAxis(PLAY.x); S.sel = i; drawMarker(i);
   if (!PLAY.on) { const q = S.pts[i]; map.jumpTo({ center: [q.lon, q.lat], bearing: headingAt(i) }); }
@@ -4197,7 +4203,56 @@ $('playProgress').addEventListener('input', e => {
 // Al mover el mapa con el dedo se pausa la reproducción (para poder mirar alrededor). El zoom y la
 // inclinación NO la pausan: se pueden cambiar mientras se reproduce y la vista se mantiene así.
 for (const ev of ['dragstart', 'rotatestart'])
-  map.on(ev, e => { if (PLAY.on && e.originalEvent) pausePlay(); });
+  map.on(ev, e => { if (PLAY.on && e.originalEvent && !(ev === 'dragstart' && DEDOS.size > 1)) pausePlay(); if (ev === 'dragstart' && e.originalEvent) buscarDesde(); });
+// Con la reproducción a medias, al llevar el mapa a otra parte de la ruta el punto del recorrido se va al tramo que
+// queda en el centro, y ▶ sigue desde ahí. Si en el centro no hay ruta (solo se miraba alrededor), sigue donde estaba.
+const DEDOS = new Set();
+map.getCanvasContainer().addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' || !e.button) DEDOS.add(e.pointerId); }, true);
+for (const ev of ['pointerup', 'pointercancel']) window.addEventListener(ev, e => DEDOS.delete(e.pointerId), true);
+window.addEventListener('blur', () => DEDOS.clear());
+const BUSCA = { on: false, i0: 0, x0: 0, t: 0, foto: 0 };
+function buscarDesde() {
+  if (BUSCA.on || PLAY.on || !PLAY.empezada || !S.pts || D.active || SVF.on) return;
+  BUSCA.on = true; BUSCA.x0 = PLAY.x; BUSCA.i0 = idxAtAxis(PLAY.x);
+}
+// Punto de la ruta que toca en un sitio del mapa. mpp: metros por píxel. Donde la ruta pasa varias veces (ida y vuelta,
+// cruces) se queda con la pasada más cercana a la que se venía siguiendo.
+function rutaEnCentro(lon, lat, mpp, desde, ancho) {
+  const kx = 111320 * Math.cos(lat * Math.PI / 180), ky = 110574, n = S.pts.length, D2 = new Float64Array(n);
+  let min = Infinity;
+  for (let i = 0; i < n; i++) { const x = (S.pts[i].lon - lon) * kx, y = (S.pts[i].lat - lat) * ky; D2[i] = Math.hypot(x, y); if (D2[i] < min) min = D2[i]; }
+  if (min > ancho * 0.3 * mpp) return null;
+  let mejor = null, lejos = Infinity;
+  for (let i = 0; i < n; i++) {
+    if (D2[i] > min + 12 * mpp || i && D2[i - 1] < D2[i] || i < n - 1 && D2[i + 1] < D2[i]) continue;
+    const l = Math.abs(S.pts[i].d - S.pts[desde].d);
+    if (l < lejos) { lejos = l; mejor = i; }
+  }
+  return mejor;
+}
+function buscarEnCentro() {
+  if (!BUSCA.on || PLAY.on || !S.pts) return;
+  const caja = map.getContainer(), w = caja.clientWidth, h = caja.clientHeight, ancho = Math.min(w, h);
+  let c = map.getCenter();
+  // En la montaña, lo que se ve en el centro no es el centro del mapa: se pregunta al relieve
+  if (!LIGERO.on) try { const u = map.unproject([w / 2, h / 2]); if (u && Number.isFinite(u.lng) && Number.isFinite(u.lat)) c = u; } catch (e) {}
+  const mpp = 40075016.7 * Math.cos(c.lat * Math.PI / 180) / (512 * Math.pow(2, map.getZoom())), q = S.pts[BUSCA.i0];
+  const movido = Math.hypot((q.lon - c.lng) * 111320 * Math.cos(c.lat * Math.PI / 180), (q.lat - c.lat) * 110574) / mpp;
+  // Un movimiento corto no cambia el punto; con la ficha de un monumento abierta hace falta alejarse más
+  const i = movido < ($('visitaCard').hidden ? 40 : ancho * 0.45) ? null : rutaEnCentro(c.lng, c.lat, mpp, S.sel != null ? S.sel : BUSCA.i0, ancho);
+  const x = i == null ? BUSCA.x0 : axisOf(S.pts[i]), k = i == null ? BUSCA.i0 : i;
+  if (x === PLAY.x) return;
+  PLAY.x = x; S.sel = k; drawMarker(k);
+  $('playProgress').value = x / playAxis() * 1000;
+}
+map.on('move', e => { if (BUSCA.on && e.originalEvent && performance.now() - BUSCA.t > 120) { BUSCA.t = performance.now(); buscarEnCentro(); } });
+map.on('moveend', e => {
+  if (!BUSCA.on || !e.originalEvent) return;
+  const antes = BUSCA.foto; buscarEnCentro();
+  if (S.sel === antes || !fotosActivas() || $('fotoCard').hidden || !$('visitaCard').hidden) return;
+  clearTimeout(MANDO.foto);
+  MANDO.foto = setTimeout(() => { if (!PLAY.on && BUSCA.on && S.sel !== BUSCA.foto) { BUSCA.foto = S.sel; mostrarFotosTrack(S.sel); } }, 450);
+});
 // Tocar o arrastrar el perfil durante la reproducción no la para: salta a ese punto y sigue desde allí.
 
 /* ---------- Cámara ---------- */
@@ -4341,7 +4396,7 @@ async function loadTrack(name, pts, save = true, avisos = '', visitas = []) {
   if (D.active) endDraw(false);
   S.raw = { pts };
   ponerVisitas(visitas);
-  PLAY.x = 0; $('playProgress').value = 0; reiniciarParadas(0, 1);   // el recorrido nuevo se reproduce desde el principio
+  PLAY.x = 0; PLAY.empezada = BUSCA.on = false; $('playProgress').value = 0; reiniciarParadas(0, 1);   // el recorrido nuevo se reproduce desde el principio
   S.name = name;
   S.terrainEle = null;
   S.hasEle = pts.filter(p => isFinite(p.ele)).length >= pts.length * 0.8;
@@ -8434,6 +8489,7 @@ function mandoSaltar(m) {
   if (!S.pts) return;
   const t = Date.now(); if (t - MANDO.t < 220) return; MANDO.t = t;
   const d = Math.max(0, Math.min(S.pts[S.pts.length - 1].d, S.pts[idxAtAxis(PLAY.x || 0)].d + m)), i = idxAt(d);
+  BUSCA.on = false;
   PLAY.x = S.hasTime ? S.pts[i].mt : d; S.sel = i; drawMarker(i);
   $('playProgress').value = String(Math.round(PLAY.x / playAxis() * 1000));
   if (PLAY.on) return;
@@ -8514,7 +8570,7 @@ function mandoTecla(e) {
       else if (k === 'ArrowLeft' || k === 'ArrowRight') mandoSaltar((PLAY.on ? 200 : 60) * (k === 'ArrowRight' ? 1 : -1));
       else mandoFoco(k === 'ArrowDown' ? $('playBtn') : (MANDO.libre = false, cine(), [$('fotoGirarI'), $('fotoInvertir')].find(mandoVisible)));
     } else if (k === 'Enter') { if (!e.repeat) mandoInicio(); }
-    else map.panBy({ ArrowLeft: [-120, 0], ArrowRight: [120, 0], ArrowUp: [0, -90], ArrowDown: [0, 90] }[k], { duration: 150 });
+    else { buscarDesde(); map.panBy({ ArrowLeft: [-120, 0], ArrowRight: [120, 0], ArrowUp: [0, -90], ArrowDown: [0, 90] }[k], { duration: 150 }, { originalEvent: e }); }
     return;
   }
   if (k === 'Enter') { if (e.repeat) parar(); else if (el && el !== document.body && el.tagName !== 'IFRAME') { if (mandoPulsar(el)) parar(); } else { parar(); mandoInicio(); } return; }
