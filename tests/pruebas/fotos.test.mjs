@@ -556,3 +556,34 @@ await test('LG3', 'Registro: se guarda como archivo de texto con nombre y fecha'
   const f = a.archivoLog();
   assert(/^pendientes3d-registro-\d{4}-\d\d-\d\d-\d\d-\d\d\.txt$/.test(f.name), f.name);
 });
+
+await test('PS1', 'Paseo: con la reproducción parada, tocar la calle lleva a otra panorámica y se puede volver a la ruta; en marcha no', async () => {
+  const { app, a, g } = appConTrack(u => { if (!/location=/.test(String(u))) return resp({}, 404); const [la, lo] = /location=([-\d.]+),([-\d.]+)/.exec(String(u)).slice(1).map(Number); return resp({ status: 'OK', pano_id: 'R' + la.toFixed(5), location: { lat: la, lng: lo } }); });
+  await arrancada(a); a.S.sel = 10;       // con el track de ejemplo que carga al arrancar
+  a.prefs.ovGsv = true; a.FGSV.asentarJs = 5;
+  // El visor simulado, con lo que hace falta para andar
+  const P = g.maps.StreetViewPanorama.prototype;
+  P.setOptions = function (o) { Object.assign(this.o, o); };
+  P.getPano = function () { return this.pano; };
+  P.getPosition = function () { return { lat: () => this.la, lng: () => this.lo }; };
+  await a.mostrarFotosTrack(10);
+  await espera(500);
+  const v = g.visores.find(x => x.pano), origen = v.pano;
+  assert(origen, 'se ve la panorámica de la ruta');
+  eq(v.o.clickToGo, true, 'parada: se puede tocar para ir'); eq(v.o.linksControl, true, 'y salen las flechas');
+  eq(app.el('fotoVolver').hidden, true, 'sin haber andado no hay botón de volver');
+  const andar = () => { v.pano = 'OTRA'; v.la = a.S.pts[10].lat + 0.00018; v.lo = a.S.pts[10].lon; v.fire('pano_changed'); v.fire('position_changed'); };
+  andar(); await espera(50);
+  eq(app.el('fotoVolver').hidden, false, 'aparece «A la ruta»');
+  assert(/paseando a 20 m/.test(app.el('fotoMeta').textContent), app.el('fotoMeta').textContent);
+  assert(app.el('fotoSV').href.includes(v.la.toFixed(6)), 'el enlace a Google Maps es el del sitio nuevo');
+  eq(a.S.sel, 10, 'el punto de la ruta no se mueve');
+  app.el('fotoVolver').click();
+  await espera(500);
+  assert(g.visores.some(x => x !== v && x.pano === origen), 'vuelve a la panorámica de la ruta');
+  eq(app.el('fotoVolver').hidden, true, 'y el botón se va');
+  a.startPlay();
+  assert(g.visores.every(x => x.o.clickToGo === false && x.o.linksControl === false), 'reproduciendo no se puede andar');
+  a.pausePlay();
+  assert(g.visores.every(x => x.o.clickToGo === true), 'al parar, sí');
+});

@@ -133,6 +133,8 @@ teléfono, web) → si no hay artículo, los párrafos que lo nombran en el art�
   de Maps JavaScript API, creados una vez y reutilizados (Google cobra por visor creado; si no cargan, el incrustado): la siguiente se pide con antelación (lo que tarda en cargar a esa velocidad) y se carga por detrás,
   y se cambia cuando ya tiene imagen, sin pasar por blanco ni negro.
   Una flecha en el punto del mapa señala hacia dónde se mira, también al girar la imagen con el dedo.
+  Con la reproducción parada se puede pasear como en Google Maps: tocar un punto de la calle o una flecha lleva
+  hasta allí (el mapa lo sigue); «↩ A la ruta» o ▶ vuelven al recorrido. También en Street View a pantalla completa.
   En la ruta se usan las panorámicas de Google («© Google»), también las que no tiene clasificadas como exteriores
   (puentes, calles peatonales), y no las esféricas de particulares ni las que caen dentro de un edificio del mapa. Donde las de particulares
   tapan a la de Google se le piden solo las suyas (StreetViewService, `sources: GOOGLE`); miran hacia donde sigue la ruta en esa misma calle (25 m por delante).
